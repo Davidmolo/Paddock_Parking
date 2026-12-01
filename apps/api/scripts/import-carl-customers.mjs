@@ -8,6 +8,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -15,6 +16,9 @@ import { fileURLToPath } from "node:url";
 import {
   basenameFromHref,
   carlDisplayName,
+  carlFileKeyFromHref,
+  carlPdfFitsDoc,
+  carlSourceFileName,
   carlStoragePath,
   isPhotoIdHint,
 } from "./carl-document-files.mjs";
@@ -155,16 +159,21 @@ function copyCarlExport(carlId, storagePath) {
   return true;
 }
 
-async function saveFile(href, storagePath, carlId) {
+function storeCarlPdf(buf, full, kind, labelName) {
+  if (!carlPdfFitsDoc(buf, basename(full), kind, labelName)) return false;
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, buf);
+  return true;
+}
+
+async function saveFile(href, storagePath, carlId, kind, labelName) {
   const full = join(root, "uploads", storagePath);
   if (href) {
     try {
       const res = await fetch(href);
       if (res.ok) {
         const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.length >= 32) {
-          mkdirSync(dirname(full), { recursive: true });
-          writeFileSync(full, buf);
+        if (buf.length >= 32 && storeCarlPdf(buf, full, kind, labelName)) {
           return true;
         }
       }
@@ -172,7 +181,17 @@ async function saveFile(href, storagePath, carlId) {
       /* signed URLs may expire — fall back to export bundle */
     }
   }
-  return copyCarlExport(carlId, storagePath);
+  if (!copyCarlExport(carlId, storagePath)) return false;
+  const copied = readFileSync(full);
+  if (!carlPdfFitsDoc(copied, basename(full), kind, labelName)) {
+    try {
+      unlinkSync(full);
+    } catch {
+      /* ignore */
+    }
+    return false;
+  }
+  return true;
 }
 
 async function pool(items, size, task) {
@@ -259,6 +278,7 @@ const customers = details.map((row) => {
     leaseStatus: row.contract === "month_to_month" ? "Month to month" : "Fixed term",
     insuranceOk: (row.insurance || []).length > 0,
     achEnabled: /✓|✔/.test(cells[9] || ""),
+    achAuthOnFile: /✓|✔/.test(cells[9] || ""),
     gateCode: row.gate && row.gate !== "-" ? String(row.gate) : "",
     isActive: row.active === "1",
     lotIds: lotLinks,
@@ -339,6 +359,8 @@ for (const customer of customers) {
       uploadedAt: customer.leaseStart || "2026-01-01",
       storagePath: "",
       href: doc.href || "",
+      carlFileKey: carlFileKeyFromHref(doc.href),
+      sourceFileName: carlSourceFileName(doc.href, doc.name),
       propertyId: kind === "lease" ? customer.propertyId : undefined,
       pending: storagePath,
     });
@@ -358,6 +380,8 @@ for (const customer of customers) {
       uploadedAt: doc.expires || customer.leaseStart || "2026-01-01",
       storagePath: "",
       href: doc.href || "",
+      carlFileKey: carlFileKeyFromHref(doc.href),
+      sourceFileName: carlSourceFileName(doc.href, doc.name),
       pending: storagePath,
     };
     docs.push(item);
@@ -369,7 +393,13 @@ for (const customer of customers) {
 let savedFiles = 0;
 await pool(downloads, 6, async (doc) => {
   const carlId = doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
-  const ok = await saveFile(doc.href, doc.pending, carlId);
+  const ok = await saveFile(
+    doc.href,
+    doc.pending,
+    carlId,
+    doc.kind,
+    doc.name,
+  );
   if (ok) {
     doc.storagePath = doc.pending;
     savedFiles += 1;
@@ -391,13 +421,16 @@ const importedCustomers = customers.map((customer) => ({
   leaseStatus: customer.leaseStatus,
   insuranceOk: customer.insuranceOk,
   achEnabled: customer.achEnabled,
+  achAuthOnFile: customer.achAuthOnFile,
   gateCode: customer.gateCode,
   isActive: customer.isActive,
   lotIds: [...new Set(customer.lotIds)],
   leaseStart: customer.leaseStart,
   leaseEnd: customer.leaseEnd || undefined,
   createdAt: customer.createdAt,
-  documents: customer.documents.map(({ href, pending, ...doc }) => doc).filter((doc) => doc.name),
+  documents: customer.documents
+    .map(({ href, pending, ...doc }) => doc)
+    .filter((doc) => doc.name),
   notes: customer.notes || undefined,
 }));
 

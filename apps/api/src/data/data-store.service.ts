@@ -18,6 +18,8 @@ import {
   invoiceLines as seedInvoiceLines,
   leases as seedLeases,
   moveOuts as seedMoveOuts,
+  supportLogs as seedSupportLogs,
+  cancellations as seedCancellations,
   paymentApplications as seedPaymentApplications,
   qbSyncLogs as seedQbSyncLogs,
   lots as seedLots,
@@ -36,9 +38,11 @@ import type {
   Customer,
   DemoUser,
   Invoice,
+  CarlCancellation,
   CarlEmailLog,
   CarlMoveOut,
   CarlQbSyncLog,
+  CarlSupportLog,
   InvoiceLine,
   Lease,
   PaymentApplication,
@@ -59,6 +63,8 @@ type RuntimeState = {
   moveOuts: CarlMoveOut[];
   emailLogs: CarlEmailLog[];
   qbSyncLogs: CarlQbSyncLog[];
+  supportLogs: CarlSupportLog[];
+  cancellations: CarlCancellation[];
   payments: Payment[];
   collections: CollectionAccount[];
   leases: Lease[];
@@ -341,6 +347,8 @@ function readState(): { state: RuntimeState; write: boolean } {
         moveOuts: [],
         emailLogs: [],
         qbSyncLogs: [],
+        supportLogs: [],
+        cancellations: [],
         payments: mergeCarlBilling(seedPayments, []),
         collections: mergeCarlBilling(seedCollections, []),
         leases: mergeCarlLeases(seedLeases, []),
@@ -376,6 +384,12 @@ function readState(): { state: RuntimeState; write: boolean } {
       moveOuts: asRows<CarlMoveOut>(saved.moveOuts ?? seedMoveOuts),
       emailLogs: asRows<CarlEmailLog>(saved.emailLogs ?? seedEmailLogs),
       qbSyncLogs: asRows<CarlQbSyncLog>(saved.qbSyncLogs ?? seedQbSyncLogs),
+      supportLogs: asRows<CarlSupportLog>(
+        saved.supportLogs ?? seedSupportLogs,
+      ),
+      cancellations: asRows<CarlCancellation>(
+        saved.cancellations ?? seedCancellations,
+      ),
       payments: mergeCarlBilling(seedPayments, saved.payments),
       collections: mergeCarlBilling(seedCollections, saved.collections),
       leases: mergeCarlLeases(seedLeases, saved.leases),
@@ -449,6 +463,8 @@ export class DataStoreService {
   moveOuts!: CarlMoveOut[];
   emailLogs!: CarlEmailLog[];
   qbSyncLogs!: CarlQbSyncLog[];
+  supportLogs!: CarlSupportLog[];
+  cancellations!: CarlCancellation[];
   payments!: Payment[];
   collections!: CollectionAccount[];
   leases!: Lease[];
@@ -472,7 +488,8 @@ export class DataStoreService {
     if (!Array.isArray(this.state.moveOuts)) this.state.moveOuts = [];
     if (!Array.isArray(this.state.emailLogs)) this.state.emailLogs = [];
     if (!Array.isArray(this.state.qbSyncLogs)) this.state.qbSyncLogs = [];
-    if (!this.state.opsMeta) this.state.opsMeta = {};
+    if (!Array.isArray(this.state.supportLogs)) this.state.supportLogs = [];
+    if (!Array.isArray(this.state.cancellations)) this.state.cancellations = [];
     if (!this.state.opsMeta) this.state.opsMeta = {};
     const seen = new WeakMap<object, unknown>();
     const save = () => this.flush();
@@ -489,6 +506,8 @@ export class DataStoreService {
     this.moveOuts = track(this.state.moveOuts, save, seen);
     this.emailLogs = track(this.state.emailLogs, save, seen);
     this.qbSyncLogs = track(this.state.qbSyncLogs, save, seen);
+    this.supportLogs = track(this.state.supportLogs, save, seen);
+    this.cancellations = track(this.state.cancellations, save, seen);
     this.payments = track(this.state.payments, save, seen);
     this.collections = track(this.state.collections, save, seen);
     this.leases = track(this.state.leases, save, seen);

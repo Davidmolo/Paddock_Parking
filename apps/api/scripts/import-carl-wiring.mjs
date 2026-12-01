@@ -9,8 +9,11 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  carlPdfFitsDoc,
+} from "./carl-document-files.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const stateFile = join(root, "data", "runtime-state.json");
@@ -62,6 +65,29 @@ function table(name) {
   return data.map((cells) =>
     Object.fromEntries(headers.map((key, index) => [key, cells[index] ?? ""])),
   );
+}
+
+function tableOptional(name) {
+  const path = join(exportDir, name);
+  if (!existsSync(path)) return [];
+  return table(name);
+}
+
+function pickCell(row, keys) {
+  for (const key of keys) {
+    if (row[key]?.trim()) return row[key].trim();
+  }
+  return "";
+}
+
+function findExportFile(row) {
+  for (const value of Object.values(row)) {
+    const text = String(value || "");
+    const match = text.match(/files\/[^\s|,]+/);
+    if (match) return match[0];
+    if (text.includes("files\\")) return text.replace(/\\/g, "/").match(/files\/[^\s|,]+/)?.[0];
+  }
+  return "";
 }
 
 function norm(value) {
@@ -128,6 +154,16 @@ function payStatus(value) {
   return String(value || "").toLowerCase().includes("clear") ? "cleared" : "pending";
 }
 
+function verifiedCarlPath(storagePath, kind, name) {
+  if (!storagePath || !existsSync(join(uploadRoot, storagePath))) return "";
+  const full = join(uploadRoot, storagePath);
+  if (!/\.pdf$/i.test(storagePath)) return storagePath;
+  const buf = readFileSync(full);
+  return carlPdfFitsDoc(buf, basename(storagePath), kind, name)
+    ? storagePath
+    : "";
+}
+
 function copyExport(rel, storagePath) {
   const src = join(exportDir, rel.replace(/\//g, "\\"));
   const dest = join(uploadRoot, storagePath.replace(/\//g, "\\"));
@@ -168,21 +204,31 @@ for (const row of docRows) {
   const storagePath = rel ? rel.replace(/^files\//, "carl/").replace(/\\/g, "/") : "";
   if (storagePath) copyExport(rel, storagePath);
   const customer = byCarlId.get(carlId);
+  const kind = docKind(row.type);
+  const name = (() => {
+    const file = storagePath.split("/").pop() || "";
+    const label = (row.name || "").trim();
+    if (/^\d+\s+photo\s*id\.pdf$/i.test(label) && file && !/\.pdf$/i.test(file)) {
+      return decodeURIComponent(file);
+    }
+    if (/photo\s*id|dl_front/i.test(`${label} ${file}`)) return file || label;
+    return label || file || "Document";
+  })();
+  const srcName = storagePath.split("/").pop() || "";
+  const carlKey = rel
+    ? rel.replace(/^files\//, "").replace(/\\/g, "/")
+    : srcName
+      ? `customer_documents/${carlId}/${srcName}`
+      : "";
   docsByCarl.get(carlId).push({
     id: `carl-doc-${carlId}-${docsByCarl.get(carlId).length}`,
-    name: (() => {
-      const file = storagePath.split("/").pop() || "";
-      const label = (row.name || "").trim();
-      if (/^\d+\s+photo\s*id\.pdf$/i.test(label) && file && !/\.pdf$/i.test(file)) {
-        return decodeURIComponent(file);
-      }
-      if (/photo\s*id|dl_front/i.test(`${label} ${file}`)) return file || label;
-      return label || file || "Document";
-    })(),
-    kind: docKind(row.type),
+    name,
+    kind,
     uploadedAt: customer?.leaseStart || "2020-01-01",
-    storagePath: existsSync(join(uploadRoot, storagePath)) ? storagePath : "",
-    propertyId: docKind(row.type) === "lease" ? customer?.propertyId : undefined,
+    storagePath: verifiedCarlPath(storagePath, kind, name),
+    sourceFileName: srcName || undefined,
+    carlFileKey: carlKey || undefined,
+    propertyId: kind === "lease" ? customer?.propertyId : undefined,
   });
 }
 
@@ -234,13 +280,18 @@ for (const row of table("insurance.csv")) {
   if (file.startsWith("files/")) {
     const storagePath = file.replace(/^files\//, "carl/");
     copyExport(file, storagePath);
-    if (existsSync(join(uploadRoot, storagePath))) {
+    const coiPath = verifiedCarlPath(
+      storagePath,
+      "insurance",
+      "Certificate of insurance",
+    );
+    if (coiPath) {
       const doc = {
         id: `carl-ins-${row.id}`,
         name: "Certificate of insurance",
         kind: "insurance",
         uploadedAt: isoDate(row["Uploaded at"]) || "2020-01-01",
-        storagePath,
+        storagePath: coiPath,
       };
       customer.documents = [...(customer.documents || []), doc];
       documentId = doc.id;
@@ -459,6 +510,91 @@ for (const row of table("scheduled-move-outs.csv")) {
   });
 }
 
+for (const row of tableOptional("ach-authorizations.csv")) {
+  const customer = customerForName(
+    pickCell(row, ["Customer", "customer", "Name", "Tenant", "Company"]),
+  );
+  if (!customer) continue;
+  customer.achAuthOnFile = true;
+  customer.achEnabled = true;
+  const signed =
+    isoDate(
+      pickCell(row, [
+        "Signed at",
+        "Signed date",
+        "Date",
+        "Created at",
+        "Effective date",
+      ]),
+    ) || customer.leaseStart;
+  customer.achAuthSignedAt = signed || customer.achAuthSignedAt;
+  customer.achAuthSource = customer.achAuthSource || "portal_form";
+  const rel = findExportFile(row);
+  if (rel) {
+    const storagePath = rel.replace(/^files\//, "carl/ach/").replace(/\\/g, "/");
+    copyExport(rel, storagePath);
+    const name = "ACH authorization";
+    const hasAch = (customer.documents || []).some(
+      (doc) => norm(doc.name).includes("ach"),
+    );
+    const achPath = verifiedCarlPath(storagePath, "other", name);
+    if (!hasAch && achPath) {
+      customer.documents = [
+        ...(customer.documents || []),
+        {
+          id: `carl-ach-${customer.id}`,
+          name,
+          kind: "other",
+          uploadedAt: signed || "2020-01-01",
+          storagePath: achPath,
+        },
+      ];
+    }
+  }
+}
+
+const supportLogs = [];
+for (const row of tableOptional("support-requests.csv")) {
+  const name = pickCell(row, ["Customer", "customer", "Name", "Tenant"]);
+  const customer = customerForName(name);
+  supportLogs.push({
+    id: `carl-sup-${row.id || supportLogs.length + 1}`,
+    customerId: customer?.id,
+    customerName: name || pickCell(row, ["Subject", "Topic"]) || "Support",
+    subject: pickCell(row, ["Subject", "Topic", "Type"]) || "Support request",
+    body: pickCell(row, ["Message", "Details", "Body", "Description"]),
+    status: pickCell(row, ["Status", "State"]) || "logged",
+    createdAt:
+      isoDate(pickCell(row, ["Created at", "Date", "Opened", "Submitted at"])) ||
+      "2020-01-01",
+  });
+}
+
+const cancellations = [];
+for (const row of tableOptional("cancellations.csv")) {
+  const name = pickCell(row, ["Customer", "customer", "Name", "Tenant"]);
+  const customer = customerForName(name);
+  cancellations.push({
+    id: `carl-can-${row.id || cancellations.length + 1}`,
+    customerId: customer?.id,
+    customerName: name || "Customer",
+    lotNumbers: pickCell(row, ["Lot numbers", "Lots", "Spaces", "Lot"]),
+    effectiveDate:
+      isoDate(
+        pickCell(row, [
+          "Effective date",
+          "Cancellation date",
+          "Move out date",
+          "Date",
+        ]),
+      ) || "2020-01-01",
+    reason: pickCell(row, ["Reason", "Notes", "Comment"]),
+    status: pickCell(row, ["Status", "State"]) || "recorded",
+    createdAt:
+      isoDate(pickCell(row, ["Created at", "Date"])) || "2020-01-01",
+  });
+}
+
 const emailLogs = [];
 for (const row of table("emails.csv")) {
   const customer = customerForName(row.Customer);
@@ -471,6 +607,20 @@ for (const row of table("emails.csv")) {
     sentAt: isoDate(row["Sent at"]) || "2020-01-01",
     status: row.Status || "",
   });
+}
+
+for (const col of collections) {
+  const priorEmails = emailLogs.filter(
+    (row) => row.customerId === col.customerId,
+  ).length;
+  col.emails = priorEmails;
+  col.invoiceDeliveries = Math.max(col.invoiceCount || 0, priorEmails, 1);
+  col.invoiceOpens = Math.min(
+    Math.max(col.invoiceCount || 0, priorEmails, 1),
+    3,
+  );
+  col.invoiceViews = Math.max((col.invoiceCount || 0) + priorEmails, 1);
+  col.invoiceLastSent = col.dueDate;
 }
 
 const qbSyncLogs = [];
@@ -508,6 +658,8 @@ state.paymentApplications = paymentApplications;
 state.moveOuts = moveOuts;
 state.emailLogs = emailLogs;
 state.qbSyncLogs = qbSyncLogs;
+state.supportLogs = supportLogs;
+state.cancellations = cancellations;
 
 const PRACTICE_BOOKINGS = new Set(["bk1", "bk2", "bk3", "bk-demo"]);
 state.bookings = (state.bookings || []).filter(
@@ -528,6 +680,8 @@ console.log(
     paymentApplications: paymentApplications.length,
     moveOuts: moveOuts.length,
     emailLogs: emailLogs.length,
+    supportLogs: supportLogs.length,
+    cancellations: cancellations.length,
     qbSyncLogs: qbSyncLogs.length,
     certificates: certificates.length,
     leases: leases.length,

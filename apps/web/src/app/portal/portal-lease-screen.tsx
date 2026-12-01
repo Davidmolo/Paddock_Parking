@@ -137,7 +137,12 @@ function YardLease({
                         {doc.name}
                       </a>
                     ) : (
-                      doc.name
+                      <span>
+                        {doc.name}
+                        <span className="mt-0.5 block text-xs text-amber-800">
+                          {text.portal.fileNotVerified}
+                        </span>
+                      </span>
                     )}
                   </li>
                 );

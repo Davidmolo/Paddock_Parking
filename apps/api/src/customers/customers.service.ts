@@ -21,10 +21,7 @@ import type { UpsertCoiDto } from './dto/upsert-coi.dto.js';
 import type { UploadDocumentDto } from './dto/upload-document.dto.js';
 import { readCoi, type ReadCoi } from './read-coi.js';
 import { formatStreetCity } from '../data/property-display.js';
-import {
-  carlDocumentLabel,
-  resolveCarlDocumentPath,
-} from '../data/carl-document-display.js';
+import { presentCarlDocument } from '../data/carl-present-document.js';
 
 @Injectable()
 export class CustomersService {
@@ -32,13 +29,11 @@ export class CustomersService {
 
   constructor(private readonly store: DataStoreService) {}
 
-  private presentDocument(doc: CustomerDocument): CustomerDocument {
-    const storagePath = resolveCarlDocumentPath(doc, this.uploadsRoot);
-    return {
-      ...doc,
-      name: carlDocumentLabel({ ...doc, storagePath }),
-      storagePath,
-    };
+  private presentDocument(
+    doc: CustomerDocument,
+    customerName = '',
+  ): CustomerDocument {
+    return presentCarlDocument(doc, this.uploadsRoot, customerName);
   }
 
   findAll(propertyId?: string, q?: string, archive?: string) {
@@ -255,14 +250,17 @@ export class CustomersService {
           this.store.properties.find((item) => item.id === lot.propertyId)?.name ??
           '',
       })),
-      documents: customer.documents.map((doc) => ({
-        id: doc.id,
-        name: doc.name,
-        kind: doc.kind,
-        uploadedAt: doc.uploadedAt,
-        storagePath: doc.storagePath ?? '',
-        propertyId: doc.propertyId ?? '',
-      })),
+      documents: customer.documents.map((doc) => {
+        const row = this.presentDocument(doc, customer.name);
+        return {
+          id: row.id,
+          name: row.name,
+          kind: row.kind,
+          uploadedAt: row.uploadedAt,
+          storagePath: row.storagePath ?? '',
+          propertyId: row.propertyId ?? '',
+        };
+      }),
       yards: this.portalYards(customer),
       payments: this.customerPayments(customer.id),
       owedPlates: (booking?.vehicles ?? []).flatMap((vehicle, index) =>
@@ -778,7 +776,12 @@ export class CustomersService {
               (doc.propertyId === propertyId ||
                 (!doc.propertyId && propertyId === customer.propertyId)),
           )
-          .map((doc) => this.presentDocument({ ...doc, propertyId: doc.propertyId ?? propertyId })),
+          .map((doc) =>
+            this.presentDocument(
+              { ...doc, propertyId: doc.propertyId ?? propertyId },
+              customer.name,
+            ),
+          ),
         signedLease: booking
           ? {
               lesseeName: booking.lesseeName ?? '',
@@ -986,7 +989,9 @@ export class CustomersService {
 
     return {
       ...safe,
-      documents: customer.documents.map((doc) => this.presentDocument(doc)),
+      documents: customer.documents.map((doc) =>
+        this.presentDocument(doc, customer.name),
+      ),
       autoPull: bill.autoPull,
       payMethod: bill.payMethod,
       insuranceOk: customer.insuranceOk,
@@ -1008,6 +1013,24 @@ export class CustomersService {
               customer.name.toLowerCase().trim(),
         )
         .sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || '')),
+      supportLogs: this.store.supportLogs
+        .filter(
+          (row) =>
+            row.customerId === customer.id ||
+            row.customerName.toLowerCase().trim() ===
+              customer.name.toLowerCase().trim(),
+        )
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
+      cancellations: this.store.cancellations
+        .filter(
+          (row) =>
+            row.customerId === customer.id ||
+            row.customerName.toLowerCase().trim() ===
+              customer.name.toLowerCase().trim(),
+        )
+        .sort((a, b) =>
+          (b.effectiveDate || '').localeCompare(a.effectiveDate || ''),
+        ),
       qbSyncLogs: this.store.qbSyncLogs
         .filter((row) => row.propertyId === customer.propertyId)
         .slice(0, 20),

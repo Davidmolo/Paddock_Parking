@@ -4,6 +4,8 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
+import { DataStoreService } from './data/data-store.service.js';
+import { registerCarlUploadGuard } from './uploads/carl-upload-guard.js';
 
 function loadEnvFile() {
   const envPath = resolve(process.cwd(), '.env');
@@ -51,6 +53,7 @@ async function bootstrap() {
   );
   const uploadsDir = join(process.cwd(), 'uploads');
   mkdirSync(uploadsDir, { recursive: true });
+  registerCarlUploadGuard(app, app.get(DataStoreService));
   app.useStaticAssets(uploadsDir, { prefix: '/uploads/' });
   const port = Number(process.env.PORT ?? 4001);
   await app.listen(port);

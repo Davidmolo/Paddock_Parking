@@ -192,7 +192,12 @@ export function PortalFinishScreen() {
                               {doc.name}
                             </a>
                           ) : (
-                            <span className="font-semibold text-[var(--ink)]">{doc.name}</span>
+                            <span className="font-semibold text-[var(--ink)]">
+                              {doc.name}
+                              <span className="mt-0.5 block text-xs font-normal text-amber-800">
+                                {text.portal.fileNotVerified}
+                              </span>
+                            </span>
                           )}
                           <span className="text-[var(--muted)]"> · {formatPortalDate(doc.uploadedAt)}</span>
                         </li>
@@ -245,7 +250,9 @@ export function PortalFinishScreen() {
                                   {text.portal.openFile}
                                 </a>
                               ) : (
-                                <span className="text-[var(--muted)]">{text.portal.notSet}</span>
+                                <span className="text-xs text-amber-800">
+                                  {text.portal.fileNotVerified}
+                                </span>
                               )}
                             </td>
                           </tr>

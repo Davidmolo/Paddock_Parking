@@ -252,6 +252,27 @@ export type CarlQbSyncLog = {
   startedAt: string;
 };
 
+export type CarlSupportLog = {
+  id: string;
+  customerId?: string;
+  customerName: string;
+  subject: string;
+  body: string;
+  status: string;
+  createdAt: string;
+};
+
+export type CarlCancellation = {
+  id: string;
+  customerId?: string;
+  customerName: string;
+  lotNumbers: string;
+  effectiveDate: string;
+  reason?: string;
+  status: string;
+  createdAt: string;
+};
+
 export type CustomerDetail = CustomerSummary & {
   lotIds: string[];
   leaseStart: string;
@@ -265,6 +286,8 @@ export type CustomerDetail = CustomerSummary & {
     uploadedAt: string;
     sizeKb: number;
     storagePath?: string;
+    carlFileKey?: string;
+    sourceFileName?: string;
     propertyId?: string;
   }[];
   notes?: string;
@@ -282,6 +305,8 @@ export type CustomerDetail = CustomerSummary & {
   paymentApplications?: PaymentApplication[];
   moveOuts?: CarlMoveOut[];
   emailLogs?: CarlEmailLog[];
+  supportLogs?: CarlSupportLog[];
+  cancellations?: CarlCancellation[];
   qbSyncLogs?: CarlQbSyncLog[];
   lease?: {
     id: string;

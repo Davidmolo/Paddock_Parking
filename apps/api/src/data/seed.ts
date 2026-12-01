@@ -57,6 +57,10 @@ export type CustomerDocument = {
   sizeKb: number;
   /** Relative path under /uploads when file was stored locally */
   storagePath?: string;
+  /** Carl GCS path without signed query, e.g. customer_documents/4465/lease_agreement.pdf */
+  carlFileKey?: string;
+  /** Filename from Carl storage URL */
+  sourceFileName?: string;
   /** Lease files belong to one yard. Insurance stays on the customer. */
   propertyId?: string;
 };
@@ -184,10 +188,33 @@ export type CarlQbSyncLog = {
   startedAt: string;
 };
 
+export type CarlSupportLog = {
+  id: string;
+  customerId?: string;
+  customerName: string;
+  subject: string;
+  body: string;
+  status: string;
+  createdAt: string;
+};
+
+export type CarlCancellation = {
+  id: string;
+  customerId?: string;
+  customerName: string;
+  lotNumbers: string;
+  effectiveDate: string;
+  reason?: string;
+  status: string;
+  createdAt: string;
+};
+
 export const paymentApplications: PaymentApplication[] = [];
 export const moveOuts: CarlMoveOut[] = [];
 export const emailLogs: CarlEmailLog[] = [];
 export const qbSyncLogs: CarlQbSyncLog[] = [];
+export const supportLogs: CarlSupportLog[] = [];
+export const cancellations: CarlCancellation[] = [];
 
 /** David / QB aging — outreach stage on each open balance */
 export type CollectionStage =

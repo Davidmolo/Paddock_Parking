@@ -1110,6 +1110,8 @@ export default function CustomerDetailPage() {
 
           {(data.moveOuts?.length ||
             data.emailLogs?.length ||
+            data.supportLogs?.length ||
+            data.cancellations?.length ||
             data.paymentApplications?.length) ? (
             <Card>
               <CardHeader>
@@ -1143,6 +1145,46 @@ export default function CustomerDetailPage() {
                         <li key={row.id}>
                           {row.moveOutDate} · lots {row.lotNumbers}
                           {row.depositAction ? ` · ${row.depositAction}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {data.supportLogs && data.supportLogs.length > 0 ? (
+                  <div>
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                      {text.admin.supportRequests}
+                    </p>
+                    <ul className="space-y-1">
+                      {data.supportLogs.slice(0, 10).map((row) => (
+                        <li key={row.id}>
+                          <span className="font-medium text-[var(--ink)]">
+                            {row.subject}
+                          </span>
+                          <span className="text-[var(--muted)]">
+                            {" "}
+                            · {row.createdAt}
+                            {row.status ? ` · ${row.status}` : ""}
+                          </span>
+                          {row.body ? (
+                            <p className="text-[var(--muted)]">{row.body}</p>
+                          ) : null}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {data.cancellations && data.cancellations.length > 0 ? (
+                  <div>
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                      {text.admin.cancellations}
+                    </p>
+                    <ul className="space-y-1">
+                      {data.cancellations.map((row) => (
+                        <li key={row.id}>
+                          {row.effectiveDate} · lots {row.lotNumbers}
+                          {row.reason ? ` · ${row.reason}` : ""}
+                          {row.status ? ` · ${row.status}` : ""}
                         </li>
                       ))}
                     </ul>
@@ -1196,8 +1238,19 @@ function DocList({
             <div>
               <p className="text-sm font-medium">{doc.name}</p>
               <p className="text-xs text-[var(--muted)]">
-                {doc.uploadedAt} · {doc.sizeKb} KB
+                {doc.uploadedAt}
+                {doc.storagePath ? ` · ${doc.sizeKb} KB` : ""}
               </p>
+              {doc.sourceFileName ? (
+                <p className="text-[10px] text-[var(--muted)]">
+                  {text.admin.carlSourceFile}: {doc.sourceFileName}
+                </p>
+              ) : null}
+              {!src ? (
+                <p className="mt-1 text-xs text-amber-800">
+                  {text.admin.documentNotVerified}
+                </p>
+              ) : null}
             </div>
             {src ? (
               <span className="text-xs font-medium text-[var(--accent-ink)]">

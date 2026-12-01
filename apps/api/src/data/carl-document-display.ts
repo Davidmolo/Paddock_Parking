@@ -1,6 +1,10 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { CustomerDocument } from './seed.js';
+import {
+  carlDocumentIntent,
+  carlFilenameHints,
+} from './carl-document-verify.js';
 
 function decodeFile(name: string) {
   try {
@@ -31,64 +35,107 @@ export function carlDocumentLabel(
   return file || label || 'Document';
 }
 
-function pickByHint(files: string[], doc: Pick<CustomerDocument, 'name' | 'storagePath'>) {
-  const hint = `${doc.name} ${doc.storagePath}`;
-  if (isPhotoIdHint(hint)) {
-    const photo = files.find((f) => isPhotoIdHint(f));
-    if (photo) return photo;
-  }
+function looseFileMatchesDoc(
+  filename: string,
+  doc: Pick<CustomerDocument, 'kind' | 'name'>,
+) {
+  const intent = carlDocumentIntent(doc);
+  const hints = carlFilenameHints(filename);
+  if (intent === 'photo_id') return hints.photo || hints.image;
+  if (intent === 'lease') return hints.lease;
+  if (intent === 'ach') return hints.ach;
+  if (intent === 'insurance') return hints.insurance;
+  return true;
+}
+
+function pickTenantFile(
+  files: string[],
+  doc: Pick<CustomerDocument, 'id' | 'name' | 'kind' | 'storagePath'>,
+) {
+  const intent = carlDocumentIntent(doc);
   const want = doc.storagePath ? basename(doc.storagePath) : '';
   if (want) {
     const exact = files.find((f) => f === want || decodeFile(f) === want);
     if (exact) return exact;
   }
+
+  if (intent === 'photo_id') {
+    return (
+      files.find((f) => carlFilenameHints(f).image) ||
+      files.find((f) => isPhotoIdHint(f))
+    );
+  }
+  if (intent === 'lease') {
+    return files.find(
+      (f) =>
+        carlFilenameHints(f).lease &&
+        /\.pdf$/i.test(f) &&
+        !isPhotoIdHint(f),
+    );
+  }
+  if (intent === 'ach') {
+    return files.find((f) => carlFilenameHints(f).ach);
+  }
+  if (intent === 'insurance') {
+    return files.find((f) => carlFilenameHints(f).insurance);
+  }
+
+  const hint = `${doc.name} ${doc.storagePath}`;
+  if (isPhotoIdHint(hint)) {
+    return files.find((f) => isPhotoIdHint(f));
+  }
   return undefined;
 }
 
-/** Map old import paths (carl/4465-0.pdf) to on-disk files (carl/4465/DL_front.jpg). */
+/** Map stored paths and Carl folder files to on-disk filenames. */
 export function resolveCarlDocumentPath(
-  doc: Pick<CustomerDocument, 'id' | 'name' | 'storagePath'>,
+  doc: Pick<
+    CustomerDocument,
+    'id' | 'name' | 'kind' | 'storagePath' | 'sourceFileName'
+  >,
   uploadsRoot: string,
 ): string {
   const stored = doc.storagePath?.trim() ?? '';
-  const carlIdFromDoc = doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
+  const carlId = doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
+
+  if (carlId && doc.sourceFileName?.trim()) {
+    const paired = `carl/${carlId}/${doc.sourceFileName.trim()}`;
+    if (existsSync(join(uploadsRoot, paired))) return paired;
+  }
 
   if (stored && existsSync(join(uploadsRoot, stored))) {
     if (
-      carlIdFromDoc &&
-      isPhotoIdHint(`${doc.name} ${stored}`) &&
+      carlId &&
+      carlDocumentIntent(doc) === 'photo_id' &&
       /\.pdf$/i.test(stored)
     ) {
-      const folder = join(uploadsRoot, 'carl', carlIdFromDoc);
+      const folder = join(uploadsRoot, 'carl', carlId);
       if (existsSync(folder)) {
         const image = readdirSync(folder).find(
           (f) =>
-            isPhotoIdHint(f) && /\.(jpe?g|png|webp|gif)$/i.test(f),
+            !f.startsWith('.') &&
+            (carlFilenameHints(f).image || isPhotoIdHint(f)),
         );
-        if (image) return `carl/${carlIdFromDoc}/${image}`;
+        if (image) return `carl/${carlId}/${image}`;
       }
     }
     return stored;
   }
 
-  const carlId = doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
   if (!carlId) return stored;
 
   const folder = join(uploadsRoot, 'carl', carlId);
   if (existsSync(folder)) {
-    const files = readdirSync(folder);
-    const hit = pickByHint(files, doc);
+    const hit = pickTenantFile(readdirSync(folder), doc);
     if (hit) return `carl/${carlId}/${hit}`;
   }
 
   const flat = join(uploadsRoot, 'carl');
   if (existsSync(flat)) {
-    const files = readdirSync(flat);
-    const loose = files.find(
+    const loose = readdirSync(flat).find(
       (f) =>
-        f.startsWith(`${carlId}-`) ||
-        f.startsWith(`${carlId}_`) ||
-        f === `${carlId}.pdf`,
+        (f.startsWith(`${carlId}-`) || f.startsWith(`${carlId}_`)) &&
+        looseFileMatchesDoc(f, doc),
     );
     if (loose && existsSync(join(flat, loose))) return `carl/${loose}`;
   }

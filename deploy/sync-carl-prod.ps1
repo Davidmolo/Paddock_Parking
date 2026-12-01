@@ -6,13 +6,13 @@
 # Requires SSH key loaded (same as GitHub Actions) or `-i path\to\key`.
 
 param(
-  [string]$Host = $env:PADDOCK_PMS_HOST,
+  [string]$ServerHost = $env:PADDOCK_PMS_HOST,
   [string]$User = $env:PADDOCK_PMS_USER,
   [string]$Key = $env:PADDOCK_PMS_SSH_KEY_FILE,
   [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 )
 
-if (-not $Host -or -not $User) {
+if (-not $ServerHost -or -not $User) {
   Write-Error "Set PADDOCK_PMS_HOST and PADDOCK_PMS_USER (e.g. ubuntu@3.146.118.154)."
   exit 1
 }
@@ -30,7 +30,7 @@ if (-not (Test-Path $uploads)) {
 
 $sshArgs = @("-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=30")
 if ($Key) { $sshArgs = @("-i", $Key) + $sshArgs }
-$target = "${User}@${Host}"
+$target = "${User}@${ServerHost}"
 $remoteBase = "/var/www/paddock-pms/apps/api"
 
 Write-Host "Stopping API on server..."

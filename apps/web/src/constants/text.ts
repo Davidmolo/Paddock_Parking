@@ -69,6 +69,8 @@ export const text = {
     method: "Method",
     kind: "Type",
     openFile: "Open",
+    fileNotVerified:
+      "On-file label only — download hidden until the file matches (Carl import).",
     chooseFile: "Choose file",
     readingCoi: "Reading certificate and filling fields…",
     cleared: "Cleared",
@@ -291,6 +293,10 @@ export const text = {
     conditionalSpaces: "Conditionally approved. The spaces are on this customer. Portal is still Not invited.",
     noGateCode: "No gate code",
     documents: "Documents",
+    documentNotVerified:
+      "Listed from Carl admin, but the saved PDF did not match this label. Open is hidden so staff are not sent the wrong file.",
+    carlSourceFile: "Carl file",
+    carlFileKey: "Carl storage path",
     certificate: "Certificate of insurance",
     uploadLease: "Upload lease PDF",
     uploadCoi: "Upload COI",
@@ -318,6 +324,8 @@ export const text = {
     restoreSpace: "Restore space",
     carlHistory: "Carl admin history",
     moveOuts: "Move-outs",
+    supportRequests: "Support requests",
+    cancellations: "Cancellations",
     emailsSent: "Emails sent",
     paymentApplications: "Payment applications",
     vendorCompany: "Company",

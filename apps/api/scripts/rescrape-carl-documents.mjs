@@ -9,11 +9,12 @@ import {
   readdirSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   basenameFromHref,
   carlDisplayName,
+  carlPdfFitsDoc,
   carlStoragePath,
   isPhotoIdHint,
 } from "./carl-document-files.mjs";
@@ -42,7 +43,7 @@ function docKind(type) {
   return "other";
 }
 
-async function saveFile(href, storagePath) {
+async function saveFile(href, storagePath, kind, name) {
   const full = join(uploadsRoot, storagePath);
   if (!href) return false;
   try {
@@ -50,6 +51,12 @@ async function saveFile(href, storagePath) {
     if (!res.ok) return false;
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length < 32) return false;
+    if (
+      /\.pdf$/i.test(storagePath) &&
+      !carlPdfFitsDoc(buf, basename(full), kind, name)
+    ) {
+      return false;
+    }
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, buf);
     return true;
@@ -99,9 +106,12 @@ for (const customer of state.customers || []) {
       storagePath: "",
       propertyId: kind === "lease" ? customer.propertyId : undefined,
     };
-    if (href) downloads.push({ href, storagePath, entry });
+    if (href) downloads.push({ href, storagePath, entry, kind, name: entry.name });
     else if (prev?.storagePath && existsSync(join(uploadsRoot, prev.storagePath))) {
-      entry.storagePath = prev.storagePath;
+      const buf = readFileSync(join(uploadsRoot, prev.storagePath));
+      if (carlPdfFitsDoc(buf, basename(prev.storagePath), kind, entry.name)) {
+        entry.storagePath = prev.storagePath;
+      }
       entry.name = carlDisplayName(doc.name, href) || prev.name;
     }
     docs.push(entry);
@@ -116,7 +126,7 @@ let cursor = 0;
 async function worker() {
   while (cursor < downloads.length) {
     const item = downloads[cursor++];
-    if (await saveFile(item.href, item.storagePath)) {
+    if (await saveFile(item.href, item.storagePath, item.kind, item.name)) {
       item.entry.storagePath = item.storagePath;
       filesSaved += 1;
     }
