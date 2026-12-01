@@ -78,3 +78,16 @@ Trigger: push to `main`, or **Actions → Deploy Paddock PMS**.
 ```bash
 bash /var/www/paddock-pms/deploy/deploy.sh
 ```
+
+## Carl data on production (Option 2)
+
+Deploy does **not** copy `apps/api/data` or `apps/api/uploads`. After code deploy, from a machine with SSH to EC2:
+
+```powershell
+$env:PADDOCK_PMS_HOST = "3.146.118.154"
+$env:PADDOCK_PMS_USER = "ubuntu"
+$env:PADDOCK_PMS_SSH_KEY_FILE = "C:\path\to\deploy-key.pem"
+.\deploy\sync-carl-prod.ps1
+```
+
+Or copy `runtime-state.json` and `uploads/carl/` via Instance Connect + `scp`. Stop `paddock-pms-api` before upload, start after.

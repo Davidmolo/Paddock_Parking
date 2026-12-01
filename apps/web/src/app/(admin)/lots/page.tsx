@@ -711,7 +711,7 @@ export default function LotsPage() {
                     : undefined
                 }
               />
-            ) : showDrawnYardMap ? (
+            ) : showDrawnYardMap && customYard ? (
               redraw ? (
                 <InventoryDrawLayout
                   yard={customYard}
@@ -722,7 +722,6 @@ export default function LotsPage() {
                     )
                   }
                   onRemove={(id) => {
-                    if (!customYard) return;
                     void endpoints.archiveYardSpace(customYard.id, id);
                   }}
                   actions={yardActions(true)}
