@@ -6,7 +6,7 @@ import { text } from "@/constants/text";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency, formatFeet } from "@/lib/utils";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { blankLease, filledLease, leaseKeys, leaseNotes, type AddedYard, type YardFormKind, type YardGround, type YardLease, type YardShot, type YardSpace, type YardSpaceStatus, type YardSpaceUse } from "./types";
 import type { DrawStamp } from "./yard-design-types";
@@ -14,6 +14,15 @@ import { markHits, markParts, snapSpaceTopLeft } from "./draw-snap";
 import { placementForStamp, type StampPlacement } from "./inventory-draw-actions";
 import { acreBox } from "./yard-plan-math";
 import { YardMarkGraphic } from "./yard-mark-svgs";
+import {
+  fullNameFromAddress,
+  isElwood925,
+  PHOENIX_925_FULL,
+  shortNameFromAddress,
+  yardShortName,
+} from "@/lib/property-display";
+import { AddressSearchField } from "./address-search-field";
+import { YardNameBlock } from "@/components/yard-name-block";
 
 const STORE = "yp-added-yards";
 const UPFT = 1.5;
@@ -347,12 +356,21 @@ function alignSpace(yard: AddedYard, self: YardSpace, x: number, y: number) {
   return open ? stuck : null;
 }
 
-function markPeers(yard: AddedYard, ignoreId: string) {
+function markPeers(yard: AddedYard, ignoreId: string, self?: { category?: string }) {
+  const lots = self?.category === "roads" ? [] : peerRects(yard, ignoreId);
   return [
-    ...peerRects(yard, ignoreId),
+    ...lots,
     ...(yard.marks ?? [])
       .filter((mark) => mark.id !== ignoreId)
-      .flatMap((mark) => markParts(mark).map((part) => ({ x: mark.x + part.dx, y: mark.y + part.dy, length: part.length, width: part.width, kind: mark.category }))),
+      .flatMap((mark) =>
+        markParts(mark).map((part) => ({
+          x: mark.x + part.dx,
+          y: mark.y + part.dy,
+          length: part.length,
+          width: part.width,
+          kind: mark.category,
+        })),
+      ),
   ];
 }
 
@@ -360,7 +378,7 @@ function alignMark(yard: AddedYard, self: { id: string; length: number; width: n
   if (self.category === "labels") return clampSpace(yard, self.length, self.width, x, y);
   const box = lotBox(yard);
   const parts = markParts(self);
-  const peers = markPeers(yard, self.id);
+  const peers = markPeers(yard, self.id, self);
   const stuck = snapSpaceTopLeft(x + self.length / 2, y + self.width / 2, self.length, self.width, box, peers, parts);
   const open =
     spaceOnLand(yard, self.length, self.width, stuck.x, stuck.y) &&
@@ -375,7 +393,7 @@ function settleMark(yard: AddedYard, id: string, x: number, y: number) {
   if (stuck) return stuck;
   const raw = clampSpace(yard, self.length, self.width, x, y);
   const parts = markParts(self);
-  const peers = markPeers(yard, id);
+  const peers = markPeers(yard, id, self);
   if (
     spaceOnLand(yard, self.length, self.width, raw.x, raw.y) &&
       parts.every((part) => !peers.some((item) => markHits({ x: raw.x + part.dx, y: raw.y + part.dy, length: part.length, width: part.width }, item)))
@@ -884,12 +902,8 @@ function mapPin(raw: string) {
   return `${lat}, ${lng}`;
 }
 
-export function yardTitle(raw: string) {
-  const text = raw.replace(/\s+/g, " ").trim();
-  const number = text.match(/\b(\d{2,6})\b/)?.[1] ?? "";
-  const city = text.match(/,\s*([A-Za-z][A-Za-z .'-]{2,}?)\s*,\s*[A-Za-z]{2}\b/)?.[1]?.trim().split(/\s+/).pop() ?? "";
-  if (!number || city.length < 3) return text;
-  return `${city[0].toUpperCase()}${city.slice(1).toLowerCase()} ${number}`;
+export function yardTitle(raw: string, propertyId?: string, address?: string) {
+  return yardShortName(propertyId, raw, address);
 }
 
 function addressName(raw: string) {
@@ -1147,6 +1161,9 @@ export function AddYardForm({
       : "";
   const startRadius = yard && yard.radius > 0 ? String(yard.radius) : "";
   const [name, setName] = useState(yard?.name ?? "");
+  const [street, setStreet] = useState(yard?.address ?? "");
+  const [cityLine, setCityLine] = useState(yard?.city ?? "");
+  const [legalName, setLegalName] = useState(yard?.fullName ?? "");
   const [lease, setLease] = useState<YardLease>(() => filledLease({ ...blankLease(), ...yard?.lease }));
   const [leaseName, setLeaseName] = useState(yard?.leaseName ?? "");
   const [leaseFile, setLeaseFile] = useState(yard?.leaseFile ?? "");
@@ -1166,6 +1183,16 @@ export function AddYardForm({
   const wait = useRef("");
   const reading = useRef(false);
   const seenLink = useRef("");
+  const nameTouched = useRef(Boolean(yard?.name?.trim()));
+  const legalTouched = useRef(Boolean(yard?.fullName?.trim()));
+
+  useEffect(() => {
+    const line = [street, cityLine].filter(Boolean).join(", ").trim();
+    if (line.length < 4 || legalTouched.current) return;
+    const probe = name.trim() || shortNameFromAddress(line);
+    const full = fullNameFromAddress(line, probe);
+    if (full) setLegalName(full);
+  }, [street, cityLine, name]);
 
   function sizedOutline(outline: number[][]) {
     const xs = outline.map((pt) => pt[0]);
@@ -1182,9 +1209,9 @@ export function AddYardForm({
   }
 
   function fillRead(next: { outline: number[][]; length: number; width: number; diameter: number }, hint: string) {
-    const lengthText = next.length > 0 ? String(Math.round(next.length * 10) / 10) : "";
-    const widthText = next.width > 0 ? String(Math.round(next.width * 10) / 10) : "";
-    const diameterText = next.diameter > 0 ? String(Math.round(next.diameter * 10) / 10) : "";
+    const lengthText = next.length > 0 ? String(formatFeet(next.length)) : "";
+    const widthText = next.width > 0 ? String(formatFeet(next.width)) : "";
+    const diameterText = next.diameter > 0 ? String(formatFeet(next.diameter)) : "";
     setLength(lengthText);
     setWidth(widthText);
     setDiameter(diameterText);
@@ -1215,7 +1242,7 @@ export function AddYardForm({
         shot && !drawn && !ground?.outline.length && (shot.pin || shot.name) ? await lotFromPicture(shot) : null;
       const located = pictured?.outline.length ? pictured : ground;
       const foundName = located?.name || shot?.name || "";
-      if (foundName && !name.trim()) setName(foundName);
+      if (foundName && !name.trim() && !nameTouched.current) setName(foundName);
       if (shot?.bare && !located?.outline.length) {
         setNote(text.blankYard.shapeOnly);
         return;
@@ -1264,10 +1291,19 @@ export function AddYardForm({
   }
 
   function create() {
-    const title = name.trim();
+    const line = [street, cityLine].filter(Boolean).join(", ").trim();
+    let title = name.trim();
+    if (!title && line) {
+      title = shortNameFromAddress(line);
+      setName(title);
+    }
     if (!title) {
       setError(text.blankYard.needName);
       return;
+    }
+    if (!legalName.trim()) {
+      const full = fullNameFromAddress(line || street, title);
+      if (full) setLegalName(full);
     }
     const edited =
       length !== auto.length || width !== auto.width || diameter !== auto.diameter;
@@ -1277,6 +1313,9 @@ export function AddYardForm({
     const pack = (row: AddedYard): AddedYard => ({
       ...row,
       name: title,
+      address: street.trim() || undefined,
+      city: cityLine.trim() || undefined,
+      fullName: legalName.trim() || fullNameFromAddress(line || street, title) || undefined,
       lease,
       leaseName,
       leaseFile,
@@ -1334,7 +1373,7 @@ export function AddYardForm({
       const found = (await res.json()) as YardLease & { yard?: string };
       const { yard: premises, ...fields } = found;
       setLease(filledLease({ ...blankLease(), ...fields }));
-      if (premises) setName(premises);
+      if (premises && !nameTouched.current) setName(premises);
       setNote(text.blankYard.leaseRead);
     } catch {
       setError(text.blankYard.leaseFail);
@@ -1434,6 +1473,50 @@ export function AddYardForm({
         </section>
         <section className="flex flex-col gap-3 border-t border-[var(--border)] pt-4">
           <h2 className="text-sm font-semibold text-[var(--ink)]">{text.blankYard.leaseSection}</h2>
+          <TextField
+            label={text.blankYard.name}
+            value={name}
+            onChange={(value) => {
+              nameTouched.current = true;
+              setName(value);
+            }}
+          />
+          <p className="-mt-1 text-sm text-[var(--muted)]">{text.blankYard.nameHint}</p>
+          <AddressSearchField
+            key={yard?.id ?? "new-address"}
+            address={street}
+            city={cityLine}
+            onAddressChange={setStreet}
+            onCityChange={setCityLine}
+            onPick={(row) => {
+              const line = [row.address, row.city].filter(Boolean).join(", ");
+              const short = shortNameFromAddress(line);
+              if (!nameTouched.current) setName(short);
+              if (!legalTouched.current) {
+                const probe = nameTouched.current ? name.trim() : short;
+                const full = fullNameFromAddress(line, probe);
+                setLegalName(full || (isElwood925(line) ? PHOENIX_925_FULL : ""));
+              }
+            }}
+          />
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3">
+            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
+              {text.blankYard.namePreview}
+            </p>
+            <YardNameBlock
+              name={name}
+              fullName={
+                name.trim()
+                  ? legalName.trim() || undefined
+                  : legalName.trim() ||
+                    fullNameFromAddress([street, cityLine].filter(Boolean).join(", "), name.trim())
+              }
+              address={street}
+              city={cityLine}
+              showAddress
+              titleClassName="text-base"
+            />
+          </div>
           <p className="text-sm text-[var(--muted)]">{text.blankYard.leaseHint}</p>
           <FileDrop
             label={text.blankYard.dropLease}
@@ -1453,7 +1536,6 @@ export function AddYardForm({
             </p>
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
-            <TextField label={text.blankYard.name} value={name} onChange={setName} />
             {leaseKeys.map((key) =>
               key === "notice" ? (
                 <label key={key} className="block min-w-40 flex-1 space-y-1.5">
@@ -1848,7 +1930,12 @@ export function AddSpaces({
         <span className="h-9 w-1 shrink-0 rounded-full bg-[var(--accent)]" aria-hidden />
         <span>
           <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">{text.blankYard.spaceYard}</span>
-          <span className="mt-0.5 block text-base font-semibold text-[var(--ink)]">{yardTitle(yard.name)}</span>
+          <YardNameBlock
+            name={yard.name}
+            fullName={yard.fullName}
+            address={yard.address}
+            titleClassName="text-base"
+          />
         </span>
       </div>
       <div className="flex flex-wrap gap-1.5">
@@ -2411,7 +2498,8 @@ export function YardSolid({
               }
             }
             const mark = markId ? yard.marks?.find((item) => item.id === markId) : undefined;
-            if ((id && moving) || (mark && (moving || layoutDraw))) {
+            const placeLabel = layoutDraw && stamp?.category === "labels" && !moving && mark?.category !== "labels";
+            if (!placeLabel && ((id && moving) || (mark && (moving || layoutDraw)))) {
               stampCarry.current = false;
               const pad = id ? laidSpaces(yard).find((item) => item.space.id === id) : undefined;
               const box = lotBox(yard);
@@ -2458,10 +2546,6 @@ export function YardSolid({
                 length,
                 width,
               };
-            } else if (layoutDraw && stamp?.category === "labels" && id && !moving) {
-              stampCarry.current = false;
-              hold.current = null;
-              drag.current = { x: e.clientX, y: e.clientY, id, moved: false };
             } else if (layoutDraw && stamp && !moving) {
               stampCarry.current = true;
               drag.current = null;
@@ -2601,14 +2685,46 @@ export function YardSolid({
               </b>
               <span>{text.blankYard.size}</span>
               <b className="text-right font-medium text-[var(--ink)]">
-                {hover.length} × {hover.width} {text.blankYard.ft}
+                {formatFeet(hover.length)} × {formatFeet(hover.width)} {text.blankYard.ft}
               </b>
               <span>{text.blankYard.spaceStatusLabel}</span>
-              <b className="text-right font-medium text-[var(--ink)]">{text.blankYard.spaceStatus[hover.status ?? "available"]}</b>
+              <b className="text-right font-medium text-[var(--ink)]">
+                {text.blankYard.spaceStatus[hover.status ?? "available"]}
+              </b>
+              {hover.status === "available_soon" && hover.availableOn ? (
+                <>
+                  <span>{text.blankYard.spaceAvailable}</span>
+                  <b className="text-right font-medium text-[var(--ink)]">{hover.availableOn}</b>
+                </>
+              ) : null}
+              {hover.status === "available" && hover.vacantSince ? (
+                <>
+                  <span>{text.blankYard.spaceVacant}</span>
+                  <b className="text-right font-medium text-[var(--ink)]">{hover.vacantSince}</b>
+                </>
+              ) : null}
               <span>{text.blankYard.spaceRate}</span>
               <b className="text-right font-medium text-[var(--ink)]">{formatCurrency(hover.monthlyRate ?? 0)}</b>
               <span>{text.blankYard.spaceTenant}</span>
               <b className="text-right font-medium text-[var(--ink)]">{hover.customerName || text.blankYard.spaceUnassigned}</b>
+              {hover.phone ? (
+                <>
+                  <span>{text.blankYard.spacePhone}</span>
+                  <b className="text-right font-medium text-[var(--ink)]">{hover.phone}</b>
+                </>
+              ) : null}
+              {hover.leaseStart ? (
+                <>
+                  <span>{text.blankYard.spaceSince}</span>
+                  <b className="text-right font-medium text-[var(--ink)]">{hover.leaseStart}</b>
+                </>
+              ) : null}
+              {hover.leaseEnd ? (
+                <>
+                  <span>{text.blankYard.spaceUntil}</span>
+                  <b className="text-right font-medium text-[var(--ink)]">{hover.leaseEnd}</b>
+                </>
+              ) : null}
             </div>
           </div>
         ) : null}

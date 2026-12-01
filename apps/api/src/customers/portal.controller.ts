@@ -151,6 +151,17 @@ class PortalAddSpaceDto {
   @IsOptional()
   @IsString()
   lesseeName?: string;
+
+  @IsBoolean()
+  prepaid!: boolean;
+}
+
+class PortalAchAuthDto {
+  @IsEmail()
+  email!: string;
+
+  @IsBoolean()
+  agreed!: boolean;
 }
 
 class PortalDocumentDto {
@@ -221,5 +232,10 @@ export class PortalController {
   @Post('documents')
   uploadDocument(@Body() dto: PortalDocumentDto) {
     return this.customersService.portalUploadDocument(dto);
+  }
+
+  @Post('ach-auth')
+  achAuth(@Body() dto: PortalAchAuthDto) {
+    return this.customersService.portalAchSign(dto.email, dto.agreed);
   }
 }

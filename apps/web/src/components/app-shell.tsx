@@ -9,6 +9,7 @@ import { text } from "@/constants/text";
 import { NAV_GROUPS, NAV_ITEMS, type NavGroup } from "@/lib/nav";
 import { useApp } from "@/components/app-provider";
 import { BookingBell } from "@/components/booking-bell";
+import { PendingRequestsModal } from "@/components/pending-requests-modal";
 import { ProfileMenu } from "@/components/profile-menu";
 import { ScreenTitleProvider } from "@/components/screen-title";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -24,6 +25,9 @@ function isNavActive(pathname: string, href: string) {
   if (path === "/dashboard") return pathname === "/dashboard";
   if (path === "/customers") {
     return pathname === "/customers" || (pathname.startsWith("/customers/") && !pathname.startsWith("/customers/vendors") && !pathname.startsWith("/customers/compliance"));
+  }
+  if (path === "/settings") {
+    return pathname.startsWith("/settings");
   }
   return pathname === path || pathname.startsWith(`${path}/`);
 }
@@ -273,6 +277,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     </div>
+      <PendingRequestsModal />
     </ScreenTitleProvider>
   );
 }

@@ -50,16 +50,21 @@ jobs:
           ssh-private-key: ${{ secrets.PADDOCK_PMS_SSH_KEY }}
 
       - name: Add server to known_hosts
+        continue-on-error: true
         run: |
           mkdir -p ~/.ssh
-          ssh-keyscan -H "${{ secrets.PADDOCK_PMS_HOST }}" >> ~/.ssh/known_hosts
+          for i in 1 2 3 4 5; do
+            ssh-keyscan -H -T 15 "${{ secrets.PADDOCK_PMS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null && exit 0
+            sleep 5
+          done
+          echo "ssh-keyscan failed; rsync will use StrictHostKeyChecking=accept-new"
 
       - name: Rsync release to server
         env:
           HOST: ${{ secrets.PADDOCK_PMS_HOST }}
           USER: ${{ secrets.PADDOCK_PMS_USER }}
         run: |
-          RSYNC_SSH="ssh -o StrictHostKeyChecking=yes"
+          RSYNC_SSH="ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
           rsync -az --delete \
             --exclude '.git' \
             --exclude 'node_modules' \

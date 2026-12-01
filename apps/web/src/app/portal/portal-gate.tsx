@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { PortalEmailProvider } from "./portal-email";
 import { PortalShell } from "./portal-shell";
+import { PortalAlerts } from "./portal-alerts";
 import { PortalSignIn } from "./portal-sign-in";
 import type { PortalGateProps, PortalSession } from "./types";
 
@@ -60,6 +61,7 @@ export function PortalGate({ children }: PortalGateProps) {
           setSession(null);
         }}
       >
+        <PortalAlerts />
         {children}
       </PortalShell>
     </PortalEmailProvider>

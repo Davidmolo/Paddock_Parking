@@ -178,3 +178,34 @@ export async function sendManualInvoiceEmail(opts: {
   console.info(`[mail] invoice → ${opts.to} messageId=${info.messageId}`);
   return info;
 }
+
+export async function sendPendingDigestEmail(opts: {
+  to: string;
+  count: number;
+  lines: string[];
+  bookingsUrl: string;
+}) {
+  const from = required('MAIL_FROM');
+  const list = opts.lines
+    .map((line) => `<li style="margin:0 0 6px">${escapeHtml(line)}</li>`)
+    .join('');
+  const info = await mailer().sendMail({
+    from,
+    to: opts.to,
+    subject: `${opts.count} onboarding request${opts.count === 1 ? '' : 's'} still pending`,
+    attachments: [logoAttachment],
+    text: [
+      `${opts.count} onboarding profile(s) need a decision:`,
+      ...opts.lines.map((line) => `· ${line}`),
+      '',
+      opts.bookingsUrl,
+    ].join('\n'),
+    html: emailHtml(
+      `<p style="margin:0 0 12px"><strong>${opts.count}</strong> onboarding request${opts.count === 1 ? '' : 's'} still need approve / deny / call-back.</p>
+       <ul style="margin:0 0 12px;padding-left:18px">${list}</ul>`,
+      { href: opts.bookingsUrl, label: 'View requests' },
+    ),
+  });
+  console.info(`[mail] pending digest → ${opts.to} messageId=${info.messageId}`);
+  return info;
+}

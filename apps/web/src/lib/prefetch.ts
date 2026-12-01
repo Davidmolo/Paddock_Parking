@@ -10,9 +10,10 @@ export const queryKeys = {
     ["dashboard", propertyId] as const,
   properties: () => ["properties"] as const,
   yards: () => ["yards"] as const,
+  archivedInventory: () => ["archived-inventory"] as const,
   lots: (propertyId: string | "all") => ["lots", propertyId] as const,
-  customers: (propertyId: string | "all", q = "") =>
-    ["customers", propertyId, q] as const,
+  customers: (propertyId: string | "all", q = "", archive = "active") =>
+    ["customers", propertyId, q, archive] as const,
   customer: (id: string) => ["customer", id] as const,
   collections: (propertyId: string | "all") =>
     ["collections", propertyId] as const,
@@ -111,6 +112,18 @@ export async function prefetchScreenData(
         queryFn: () => endpoints.invoices({ propertyId: pid }),
       });
       break;
+    case "/settings/archived":
+      await Promise.all([
+        client.prefetchQuery({
+          queryKey: [...queryKeys.yards(), "archived"],
+          queryFn: () => endpoints.yardsArchived(),
+        }),
+        client.prefetchQuery({
+          queryKey: queryKeys.archivedInventory(),
+          queryFn: () => endpoints.yardsIncludingArchived(),
+        }),
+      ]);
+      break;
     default:
       break;
   }
@@ -131,6 +144,7 @@ export async function prefetchAllScreens(
     "/bookings",
     "/properties",
     "/invoices",
+    "/settings/archived",
   ] as const;
   await Promise.all(
     hrefs.map((href) => prefetchScreenData(client, href, propertyId)),

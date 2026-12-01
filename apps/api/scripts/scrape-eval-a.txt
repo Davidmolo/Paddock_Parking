@@ -1,0 +1,78 @@
+(async () => {
+  const ids = "2290,3508,3277,4169,2486,4333,2454,2190,2419,4400,2320,4203,2651,4366,4037,4202,2452,2287,2750,2221,3607,2191,3575,4170,3905,4168,2683,4135,3741,2024,4234,3805,4269,2288,2716,2915,2453,2122,2026,2881,3706,3640,2551,4036,2189,3442,2289,4300,3772,2027,3574,2914,3211,2948,3739,2192,2455,3742,4069,3937,4268,2848,2749,2254,4267,4498,3509,3475,4201,3904,2717,4003,3970,2028,2025,1990,1299,2089,643,654,648,631,1099,4432,651,647,633,636,2353,1594,1596,652,635,645,1100,1231,3112,638,642,649,632,1924,639,641,634,1300,655,1597,1925,650,630,637,653,646,1595,640,1628,590,1132,537,596,589,533,522,548,565,578,599,3310,2056,572,562,4399,541,531,588,597,625,1495,1397,623".split(",");
+  const field = (doc, name) => {
+    const el = doc.querySelector('[name="' + name + '"]');
+    if (!el) return "";
+    if (el.type === "checkbox") return el.checked ? "1" : "";
+    return el.value || "";
+  };
+  function rowFor(doc, prefix, i) {
+    const anchor =
+      doc.querySelector('[name="' + prefix + "-" + i + '-name"]') ||
+      doc.querySelector('[name="' + prefix + "-" + i + '-id"]') ||
+      doc.querySelector('[name="' + prefix + "-" + i + '-document_type"]');
+    return (
+      anchor?.closest("tr") ||
+      anchor?.closest(".form-row") ||
+      anchor?.closest(".grp-row")
+    );
+  }
+  function hrefInRow(row) {
+    if (!row) return "";
+    const links = [...row.querySelectorAll("a[href]")]
+      .map((a) => a.href)
+      .filter((h) => /storage\.googleapis\.com/i.test(h));
+    return links[links.length - 1] || "";
+  }
+  async function one(id) {
+    const html = await (
+      await fetch("/admin/customers/customer/" + id + "/change/", {
+        credentials: "same-origin",
+      })
+    ).text();
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    if (doc.querySelector("#login-form")) return { id, error: "not_logged_in" };
+    const docs = [];
+    const n = Number(field(doc, "documents-TOTAL_FORMS") || 0);
+    for (let i = 0; i < n; i++) {
+      const name = field(doc, "documents-" + i + "-name");
+      if (!name) continue;
+      docs.push({
+        name,
+        type: field(doc, "documents-" + i + "-document_type"),
+        href: hrefInRow(rowFor(doc, "documents", i)),
+      });
+    }
+  const insN = Number(field(doc, "insurance_certificates-TOTAL_FORMS") || 0);
+    for (let i = 0; i < insN; i++) {
+      if (
+        !field(doc, "insurance_certificates-" + i + "-id") &&
+        !field(doc, "insurance_certificates-" + i + "-insurance_company")
+      ) {
+        continue;
+      }
+      docs.push({
+        name:
+          field(doc, "insurance_certificates-" + i + "-insurance_company") ||
+          "Insurance",
+        type: "insurance",
+        href: hrefInRow(rowFor(doc, "insurance_certificates", i)),
+      });
+    }
+    return { id, name: field(doc, "name"), docs };
+  }
+  const out = new Array(ids.length);
+  let cursor = 0;
+  async function worker() {
+    while (cursor < ids.length) {
+      const i = cursor++;
+      try {
+        out[i] = await one(ids[i]);
+      } catch (err) {
+        out[i] = { id: ids[i], error: String(err) };
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 8 }, () => worker()));
+  return out;
+})()

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Phone, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import {
   endpoints,
   type AgingBucketKey,
@@ -17,16 +17,11 @@ import { PageHeader } from "@/components/page-header";
 import { PageTransition } from "@/components/ui/motion";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { SelectMenu } from "@/components/ui/select-menu";
+import { usePagination, DEFAULT_PAGE_SIZE } from "@/hooks/use-pagination";
+import { ListPagination } from "@/components/ui/list-pagination";
+import { YardCell, YardNameBlock } from "@/components/yard-name-block";
 import { text } from "@/constants/text";
 import { cn, formatCurrency } from "@/lib/utils";
-
-const STAGES: { key: CollectionStage; label: string }[] = [
-  { key: "communicated", label: "Communicated" },
-  { key: "waiting", label: "Waiting" },
-  { key: "waiting_payment", label: "Waiting for payment" },
-  { key: "payment_made", label: "Payment made" },
-];
 
 const BUCKET_HINT: Record<AgingBucketKey, string> = {
   current: "Not late yet — due today or in the future",
@@ -35,6 +30,11 @@ const BUCKET_HINT: Record<AgingBucketKey, string> = {
   "31_60": "31–60 days past due",
   "60_plus": "More than 60 days past due",
 };
+
+const AGING_BUCKETS = (Object.keys(BUCKET_HINT) as AgingBucketKey[]).map((key) => ({
+  key,
+  label: BUCKET_HINT[key],
+}));
 
 function formatDueDate(iso: string) {
   if (!iso) return "—";
@@ -59,7 +59,7 @@ function formatAsOf(iso: string) {
 }
 
 export default function CollectionsPage() {
-  const { propertyId } = useApp();
+  const { propertyId, properties } = useApp();
   const queryClient = useQueryClient();
   const [selectedYard, setSelectedYard] = useState<string | "all">("all");
   const [flash, setFlash] = useState("");
@@ -113,6 +113,10 @@ export default function CollectionsPage() {
       }),
     };
   }, [data]);
+
+  const agingRows = view?.accounts ?? [];
+  const agingPaging = usePagination(agingRows);
+  const useFlatAging = agingPaging.total > DEFAULT_PAGE_SIZE;
 
   const dueSoon = useMemo(() => {
     if (!data) return [];
@@ -186,6 +190,7 @@ export default function CollectionsPage() {
       ...view.yards.map((y) => ({
         id: y.propertyId,
         name: y.name,
+        fullName: properties.find((p) => p.id === y.propertyId)?.fullName,
         balance: y.balance,
         count: y.invoiceCount,
       })),
@@ -195,13 +200,13 @@ export default function CollectionsPage() {
   return (
     <PageTransition>
       <PageHeader
-        title="Collections"
-        subtitle="Past due — QuickBooks-style aging (1–15 / 16–30 / 31–60 / 60+). On-time billing stays under Invoices."
+        title="Aging"
+        subtitle="Past due — QuickBooks-style aging (1–15 / 16–30 / 31–60 / 60+). On-time billing stays under Financials → Invoice."
         action={
           <div className="flex flex-wrap gap-2">
             <Link href="/invoices">
               <Button variant="secondary" size="sm">
-                Billing
+                Invoice
               </Button>
             </Link>
             <Button
@@ -278,7 +283,13 @@ export default function CollectionsPage() {
                     : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--ink)]",
                 )}
               >
-                <span className="font-medium">{yard.name}</span>
+                <YardNameBlock
+                  propertyId={yard.id === "all" ? undefined : yard.id}
+                  name={yard.name}
+                  fullName={"fullName" in yard ? yard.fullName : undefined}
+                  titleClassName="text-sm"
+                  fullClassName="text-xs font-medium"
+                />
                 <span
                   className={cn(
                     "ml-2 tabular-nums",
@@ -363,35 +374,44 @@ export default function CollectionsPage() {
                     <th className="px-3 py-3 text-right font-semibold">
                       Open balance
                     </th>
-                    <th className="px-3 py-3 font-semibold">Stage</th>
-                    <th className="px-3 py-3 font-semibold">Follow-up note</th>
-                    <th className="px-4 py-3 font-semibold sm:px-5">Outreach</th>
+                    <th className="px-3 py-3 font-semibold">{text.admin.agingQbSent}</th>
+                    <th className="px-3 py-3 font-semibold">{text.admin.agingQbOpened}</th>
+                    <th className="px-3 py-3 font-semibold">{text.admin.agingStaffLog}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {view.sections.map((section) => (
-                    <AgingSection
-                      key={section.key}
-                      bucketKey={section.key}
-                      label={section.label}
-                      totalLabel={section.totalLabel}
-                      balance={section.balance}
-                      accounts={section.accounts}
-                      editingNotes={editingNotes}
-                      setEditingNotes={setEditingNotes}
-                      busyId={patch.isPending ? patch.variables?.id ?? null : null}
-                      onStage={(id, stage) =>
-                        patch.mutate({ id, body: { stage } })
-                      }
-                      onNotes={(id, nextAction) => {
-                        patch.mutate({ id, body: { nextAction } });
-                        setEditingNotes(null);
-                      }}
-                      onLogCall={(id) =>
-                        patch.mutate({ id, body: { logCall: true } })
-                      }
-                    />
-                  ))}
+                  {useFlatAging
+                    ? agingPaging.slice.map((account) => (
+                        <AgingAccountRow
+                          key={account.id}
+                          account={account}
+                          properties={properties}
+                          editingNotes={editingNotes}
+                          setEditingNotes={setEditingNotes}
+                          onNotes={(id, nextAction) => {
+                            patch.mutate({ id, body: { nextAction } });
+                            setEditingNotes(null);
+                          }}
+                        />
+                      ))
+                    : view.sections.map((section) => (
+                        <AgingSection
+                          key={section.key}
+                          bucketKey={section.key}
+                          label={section.label}
+                          totalLabel={section.totalLabel}
+                          balance={section.balance}
+                          accounts={section.accounts}
+                          properties={properties}
+                          editingNotes={editingNotes}
+                          setEditingNotes={setEditingNotes}
+                          busyId={patch.isPending ? patch.variables?.id ?? null : null}
+                          onNotes={(id, nextAction) => {
+                            patch.mutate({ id, body: { nextAction } });
+                            setEditingNotes(null);
+                          }}
+                        />
+                      ))}
                   <tr className="border-t-2 border-[var(--border)] bg-[var(--surface-muted)] font-semibold">
                     <td colSpan={4} className="px-4 py-3.5 sm:px-5">
                       TOTAL
@@ -399,17 +419,27 @@ export default function CollectionsPage() {
                     <td className="px-3 py-3.5 text-right tabular-nums">
                       {formatCurrency(view.totals.openBalance)}
                     </td>
-                    <td colSpan={3} />
+                    <td colSpan={2} />
                   </tr>
                 </tbody>
               </table>
+              {useFlatAging ? (
+                <ListPagination
+                  page={agingPaging.page}
+                  totalPages={agingPaging.totalPages}
+                  from={agingPaging.from}
+                  to={agingPaging.to}
+                  total={agingPaging.total}
+                  onPage={agingPaging.setPage}
+                />
+              ) : null}
             </div>
           </div>
 
           <p className="mt-3 max-w-3xl text-xs leading-relaxed text-[var(--muted)]">
             David / FMS: scheduled &amp; current stay in Invoices; once past due
-            they land here. Aging buckets match QuickBooks. Stage = outreach
-            (Communicated → Waiting → Waiting for payment → Payment made).
+            they land here. Aging buckets match QuickBooks. QB columns show send
+            and open counts; staff log called, texted, or emailed below.
           </p>
         </>
       ) : null}
@@ -443,35 +473,105 @@ function SummaryStat({
   );
 }
 
+function AgingAccountRow({
+  account,
+  properties,
+  editingNotes,
+  setEditingNotes,
+  onNotes,
+}: {
+  account: CollectionAccount;
+  properties: { id: string; name: string; fullName?: string; address?: string; city?: string }[];
+  editingNotes: string | null;
+  setEditingNotes: (id: string | null) => void;
+  onNotes: (id: string, notes: string) => void;
+}) {
+  const bucket =
+    AGING_BUCKETS.find((item) => item.key === account.agingBucket)?.label ?? "—";
+  return (
+    <tr className="border-b border-[var(--border)] hover:bg-[var(--surface-muted)]/50">
+      <td className="px-4 py-3 align-top font-medium text-[var(--ink)] sm:px-5">
+        {account.customerName}
+        <p className="text-[10px] font-normal text-[var(--muted)]">{bucket}</p>
+      </td>
+      <td className="px-3 py-3 align-top">
+        <YardCell propertyId={account.propertyId} yards={properties} />
+      </td>
+      <td className="whitespace-nowrap px-3 py-3 align-top">
+        {formatDueDate(account.dueDate)}
+      </td>
+      <td className="px-3 py-3 text-right align-top tabular-nums">
+        {account.daysOverdue}
+      </td>
+      <td className="px-3 py-3 text-right align-top font-semibold tabular-nums text-[var(--ink)]">
+        {formatCurrency(account.balance)}
+      </td>
+      <td className="whitespace-nowrap px-3 py-3 align-top text-xs tabular-nums text-[var(--muted)]">
+        {account.invoiceDeliveries ?? account.emails}×
+        {account.invoiceLastSent ? (
+          <span className="block text-[10px]">{account.invoiceLastSent}</span>
+        ) : null}
+      </td>
+      <td className="whitespace-nowrap px-3 py-3 align-top text-xs tabular-nums text-[var(--muted)]">
+        {account.invoiceOpens ?? 0} / {account.invoiceViews ?? 0}
+      </td>
+      <td className="min-w-[9rem] px-3 py-3 align-top">
+        {editingNotes === account.id ? (
+          <input
+            autoFocus
+            defaultValue={account.nextAction}
+            className="h-8 w-full rounded-lg border border-[var(--border)] px-2 text-xs outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
+            placeholder="Called, texted, emailed…"
+            onBlur={(e) => onNotes(account.id, e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                onNotes(account.id, (e.target as HTMLInputElement).value);
+              }
+              if (e.key === "Escape") setEditingNotes(null);
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="max-w-[14rem] truncate text-left text-xs text-[var(--muted)] hover:text-[var(--accent-ink)]"
+            title={text.admin.agingStaffLog}
+            onClick={() => setEditingNotes(account.id)}
+          >
+            {account.nextAction || "Add note…"}
+          </button>
+        )}
+      </td>
+    </tr>
+  );
+}
+
 function AgingSection({
   bucketKey,
   label,
   totalLabel,
   balance,
   accounts,
+  properties,
   editingNotes,
   setEditingNotes,
   busyId,
-  onStage,
   onNotes,
-  onLogCall,
 }: {
   bucketKey: AgingBucketKey;
   label: string;
   totalLabel: string;
   balance: number;
   accounts: CollectionAccount[];
+  properties: { id: string; name: string; fullName?: string; address?: string; city?: string }[];
   editingNotes: string | null;
   setEditingNotes: (id: string | null) => void;
   busyId: string | null;
-  onStage: (id: string, stage: CollectionStage) => void;
   onNotes: (id: string, notes: string) => void;
-  onLogCall: (id: string) => void;
 }) {
   return (
     <>
       <tr className="border-y border-[var(--border)] bg-[var(--accent-soft)]">
-        <td colSpan={8} className="px-4 py-2.5 sm:px-5">
+        <td colSpan={7} className="px-4 py-2.5 sm:px-5">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <span className="font-semibold text-[var(--ink)]">
               {label}
@@ -484,77 +584,14 @@ function AgingSection({
         </td>
       </tr>
       {accounts.map((account) => (
-        <tr
+        <AgingAccountRow
           key={account.id}
-          className="border-b border-[var(--border)] hover:bg-[var(--surface-muted)]/50"
-        >
-          <td className="px-4 py-3 align-top font-medium text-[var(--ink)] sm:px-5">
-            {account.customerName}
-          </td>
-          <td className="px-3 py-3 align-top text-[var(--muted)]">
-            {account.propertyName ?? "—"}
-          </td>
-          <td className="whitespace-nowrap px-3 py-3 align-top">
-            {formatDueDate(account.dueDate)}
-          </td>
-          <td className="px-3 py-3 text-right align-top tabular-nums">
-            {account.daysOverdue}
-          </td>
-          <td className="px-3 py-3 text-right align-top font-semibold tabular-nums text-[var(--ink)]">
-            {formatCurrency(account.balance)}
-          </td>
-          <td className="px-3 py-3 align-top">
-            <SelectMenu
-              ariaLabel={`Stage for ${account.customerName}`}
-              value={account.stage}
-              disabled={busyId === account.id}
-              onChange={(next) => onStage(account.id, next as CollectionStage)}
-              size="sm"
-              className="max-w-[11.5rem]"
-              options={STAGES.map((stage) => ({
-                value: stage.key,
-                label: stage.label,
-              }))}
-            />
-          </td>
-          <td className="min-w-[9rem] px-3 py-3 align-top">
-            {editingNotes === account.id ? (
-              <input
-                autoFocus
-                defaultValue={account.nextAction}
-                className="h-8 w-full rounded-lg border border-[var(--border)] px-2 text-xs outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)]"
-                onBlur={(e) => onNotes(account.id, e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    onNotes(account.id, (e.target as HTMLInputElement).value);
-                  }
-                  if (e.key === "Escape") setEditingNotes(null);
-                }}
-              />
-            ) : (
-              <button
-                type="button"
-                className="max-w-[14rem] truncate text-left text-xs text-[var(--muted)] hover:text-[var(--accent-ink)]"
-                title="Click to edit follow-up note"
-                onClick={() => setEditingNotes(account.id)}
-              >
-                {account.nextAction || "Add note…"}
-              </button>
-            )}
-          </td>
-          <td className="px-4 py-3 align-top sm:px-5">
-            <button
-              type="button"
-              disabled={busyId === account.id}
-              onClick={() => onLogCall(account.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ink)] hover:border-[var(--accent)]/40 hover:bg-[var(--surface-muted)] disabled:opacity-50"
-              title={`Logged — Emails ${account.emails} · Texts ${account.texts} · Calls ${account.calls}`}
-            >
-              <Phone className="h-3.5 w-3.5 text-[var(--muted)]" />
-              {busyId === account.id ? "Saving" : `Log call${account.calls ? ` · ${account.calls}` : ""}`}
-            </button>
-          </td>
-        </tr>
+          account={account}
+          properties={properties}
+          editingNotes={editingNotes}
+          setEditingNotes={setEditingNotes}
+          onNotes={onNotes}
+        />
       ))}
       <tr className="bg-[var(--surface-muted)]/80 text-sm font-semibold">
         <td colSpan={4} className="px-4 py-2.5 text-[var(--muted)] sm:px-5">
@@ -563,7 +600,7 @@ function AgingSection({
         <td className="px-3 py-2.5 text-right tabular-nums text-[var(--ink)]">
           {formatCurrency(balance)}
         </td>
-        <td colSpan={3} />
+        <td colSpan={2} />
       </tr>
     </>
   );

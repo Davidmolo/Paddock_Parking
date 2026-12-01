@@ -15,6 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+<script src="/yard-maps/yp-ops-tooltip.js?v=11"></script>
 <style>
   :root{
     --navy:#1d1d1f; --navy-d:#1d1d1f; --gold:#0071e3; --gold-l:#0077ed; --gold-d:#0066cc;
@@ -1181,40 +1182,11 @@ drawScene(); renderPanel();
   showTip = function (e, u) {
     var meta = tipMeta[u.id] || {};
     var col = unitColor(u);
-    var status =
-      meta.statusLabel ||
-      (u.state === "leased" || u.taken
-        ? "Occupied"
-        : u.state === "pending"
-          ? "Reserved"
-          : "Available");
-    tip.innerHTML =
-      '<div class="t-name"><span class="d" style="background:' +
-      (col.top || col.color) +
-      '"></span>' +
-      u.id +
-      "</div>" +
-      '<div class="t-row"><span>Status</span><b>' +
-      status +
-      "</b></div>" +
-      (meta.tenant
-        ? '<div class="t-row"><span>Tenant</span><b>' + meta.tenant + "</b></div>"
-        : "") +
-      (meta.rate != null
-        ? '<div class="t-row"><span>Rate</span><b>$' +
-          Number(meta.rate).toLocaleString() +
-          "/mo</b></div>"
-        : "") +
-      '<div class="t-cta">' +
-      (meta.detail || "Click to edit status, rate, or tenant") +
-      "</div>";
-    tip.classList.add("show");
-    var x = e.clientX + 14,
-      y = e.clientY + 14;
-    if (x + 220 > innerWidth) x = e.clientX - 220;
-    if (y + 140 > innerHeight) y = e.clientY - 140;
-    tip.style.left = x + "px";
-    tip.style.top = y + "px";
+    if (window.ypOpsShowTip) {
+      window.ypOpsShowTip(tip, e, u.id, meta, col.top || col.color);
+      return;
+    }
+    tip.classList.remove("show");
   };
 
   toggle = selectUnit;

@@ -20,15 +20,37 @@ import {
 import type { UpsertCoiDto } from './dto/upsert-coi.dto.js';
 import type { UploadDocumentDto } from './dto/upload-document.dto.js';
 import { readCoi, type ReadCoi } from './read-coi.js';
+import { formatStreetCity } from '../data/property-display.js';
+import {
+  carlDocumentLabel,
+  resolveCarlDocumentPath,
+} from '../data/carl-document-display.js';
 
 @Injectable()
 export class CustomersService {
+  private readonly uploadsRoot = join(process.cwd(), 'uploads');
+
   constructor(private readonly store: DataStoreService) {}
 
-  findAll(propertyId?: string, q?: string) {
+  private presentDocument(doc: CustomerDocument): CustomerDocument {
+    const storagePath = resolveCarlDocumentPath(doc, this.uploadsRoot);
+    return {
+      ...doc,
+      name: carlDocumentLabel({ ...doc, storagePath }),
+      storagePath,
+    };
+  }
+
+  findAll(propertyId?: string, q?: string, archive?: string) {
     const filterId =
       propertyId && propertyId !== 'all' ? propertyId : undefined;
-    let list = this.store.customers;
+    const practice = new Set(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']);
+    let list = this.store.customers.filter((c) => !practice.has(c.id));
+    if (archive === 'only') {
+      list = list.filter((c) => !c.isActive);
+    } else if (archive !== 'all') {
+      list = list.filter((c) => c.isActive);
+    }
     if (filterId) {
       list = list.filter((c) => c.propertyId === filterId);
     }
@@ -57,6 +79,15 @@ export class CustomersService {
       throw new NotFoundException(`Customer ${id} not found`);
     }
     return this.detail(customer);
+  }
+
+  setArchived(id: string, archived: boolean) {
+    const customer = this.store.customers.find((c) => c.id === id);
+    if (!customer) {
+      throw new NotFoundException(`Customer ${id} not found`);
+    }
+    customer.isActive = !archived;
+    return this.summary(customer);
   }
 
   /** Tenant portal — set password from the invite link, then the portal can open. */
@@ -179,9 +210,7 @@ export class CustomersService {
       gateCode: customer.gateCode,
       propertyId: customer.propertyId,
       yardName: yardName || property?.name || '',
-      yardAddress: property
-        ? `${property.address}, ${property.city}`
-        : '',
+      yardAddress: property ? formatStreetCity(property.address, property.city) : '',
       monthlyRate,
       spaces: spaceLots.map((lot) => lot.number),
       leaseStart: lease?.startDate ?? customer.leaseStart ?? booking?.leaseStart ?? '',
@@ -200,6 +229,7 @@ export class CustomersService {
         : customer.paymentStatus,
       securityDeposit: customer.securityDeposit,
       achEnabled: customer.achEnabled,
+      achAuthOnFile: Boolean(customer.achAuthOnFile),
       autoPull: bill.autoPull,
       payMethod: bill.payMethod,
       contractType:
@@ -234,16 +264,7 @@ export class CustomersService {
         propertyId: doc.propertyId ?? '',
       })),
       yards: this.portalYards(customer),
-      payments: this.store.payments
-        .filter((payment) => payment.customerId === customer.id)
-        .map((payment) => ({
-          id: payment.id,
-          amount: payment.amount,
-          method: payment.method,
-          status: payment.status,
-          paidAt: payment.paidAt,
-          reference: payment.reference ?? '',
-        })),
+      payments: this.customerPayments(customer.id),
       owedPlates: (booking?.vehicles ?? []).flatMap((vehicle, index) =>
         vehicle.submitLater || !vehicle.licensePlate.trim()
           ? [{ index, truckNumber: vehicle.truckNumber, make: vehicle.make }]
@@ -252,17 +273,7 @@ export class CustomersService {
       docsOwed:
         Boolean(booking?.docsSubmitLater) ||
         !customer.documents.some((doc) => doc.kind === 'insurance'),
-      invoices: this.store.invoices
-        .filter((invoice) => invoice.customerId === customer.id)
-        .map((invoice) => ({
-          id: invoice.id,
-          amount: invoice.amount,
-          balance: invoice.balance,
-          status: invoice.status,
-          dueDate: invoice.dueDate,
-          issuedAt: invoice.issuedAt,
-          collectionMethod: bill.autoPull ? 'ach_debit' : 'send_invoice',
-        })),
+      invoices: this.customerInvoices(customer.id, bill.autoPull),
       booking: booking
         ? {
             reference: booking.id,
@@ -483,11 +494,32 @@ export class CustomersService {
     return this.detail(customer);
   }
 
-  addSpace(body: { email: string; lotId: string; plate?: string; chargeOnFile: boolean; agreed: boolean; lesseeName?: string }) {
+  addSpace(body: {
+    email: string;
+    lotId: string;
+    plate?: string;
+    chargeOnFile: boolean;
+    agreed: boolean;
+  lesseeName?: string;
+  prepaid?: boolean;
+  }) {
     if (!body.chargeOnFile || !body.agreed) {
       throw new BadRequestException('Confirm the charge on file and the short agreement.');
     }
+    if (!body.prepaid) {
+      throw new BadRequestException(
+        'Authorize payment for this space before sending the request.',
+      );
+    }
     const customer = this.portalCustomer(body.email);
+    const due = this.store.invoices
+      .filter((inv) => inv.customerId === customer.id && inv.balance > 0)
+      .reduce((sum, inv) => sum + inv.balance, 0);
+    if (due > 0.01) {
+      throw new BadRequestException(
+        `Pay your open balance ($${due.toFixed(2)}) before adding a space.`,
+      );
+    }
     const lot = this.store.lots.find((item) => item.id === body.lotId);
     if (!lot) throw new NotFoundException('That space is not open.');
     if (lot.status !== 'available') throw new BadRequestException('That space is not open.');
@@ -526,8 +558,48 @@ export class CustomersService {
       lesseeName: body.lesseeName?.trim() || undefined,
       signatureDate: body.lesseeName?.trim() ? new Date().toISOString().slice(0, 10) : undefined,
     };
+    request.paymentMethod =
+      customer.payMethod ?? (customer.achEnabled ? 'ach' : 'card');
+    request.wizardStep = 5;
     this.store.bookings.unshift(request);
+    this.store.payments.unshift({
+      id: `pay-portal-${Date.now()}`,
+      customerId: customer.id,
+      amount: lot.monthlyRate,
+      method: customer.payMethod === 'ach' || customer.achEnabled ? 'ach' : 'card',
+      status: 'cleared',
+      paidAt: new Date().toISOString().slice(0, 10),
+      reference: `ADD-SPACE-${lot.number}`,
+    });
     return { number: lot.number, monthlyRate: lot.monthlyRate };
+  }
+
+  portalAchSign(email: string, agreed: boolean) {
+    if (!agreed) {
+      throw new BadRequestException('Check the authorization box to continue.');
+    }
+    const customer = this.portalCustomer(email);
+    this.markAchAuth(customer.id, { onFile: true, source: 'portal_form' });
+    return this.portalHome(customer.email);
+  }
+
+  markAchAuth(
+    id: string,
+    body: { onFile?: boolean; source?: 'signup' | 'portal_form' | 'staff' },
+  ) {
+    const customer = this.store.customers.find((item) => item.id === id);
+    if (!customer) throw new NotFoundException(`Customer ${id} not found`);
+    const on = body.onFile !== false;
+    customer.achAuthOnFile = on;
+    if (on) {
+      customer.achAuthSignedAt = new Date().toISOString().slice(0, 10);
+      customer.achAuthSource = body.source ?? 'staff';
+      customer.achEnabled = true;
+    } else {
+      customer.achAuthSignedAt = undefined;
+      customer.achAuthSource = undefined;
+    }
+    return this.detail(customer);
   }
 
   async sendInvoices(id: string) {
@@ -690,7 +762,7 @@ export class CustomersService {
       return {
         propertyId,
         name: property?.name ?? '',
-        address: property ? `${property.address}, ${property.city}` : '',
+        address: property ? formatStreetCity(property.address, property.city) : '',
         lotNumbers: lease?.lotNumbers?.length
           ? lease.lotNumbers
           : lots.map((lot) => lot.number),
@@ -706,14 +778,7 @@ export class CustomersService {
               (doc.propertyId === propertyId ||
                 (!doc.propertyId && propertyId === customer.propertyId)),
           )
-          .map((doc) => ({
-            id: doc.id,
-            name: doc.name,
-            kind: doc.kind,
-            uploadedAt: doc.uploadedAt,
-            storagePath: doc.storagePath ?? '',
-            propertyId: doc.propertyId ?? propertyId,
-          })),
+          .map((doc) => this.presentDocument({ ...doc, propertyId: doc.propertyId ?? propertyId })),
         signedLease: booking
           ? {
               lesseeName: booking.lesseeName ?? '',
@@ -903,12 +968,9 @@ export class CustomersService {
         lotTypeLabel: LOT_TYPE_LABELS[l.lotType],
         customerName: customer.name,
       }));
-    const invoices = this.store.invoices.filter(
-      (i) => i.customerId === customer.id,
-    );
-    const payments = this.store.payments.filter(
-      (p) => p.customerId === customer.id,
-    );
+    const bill = this.billing(customer);
+    const invoices = this.customerInvoices(customer.id, bill.autoPull);
+    const payments = this.customerPayments(customer.id);
     const tenantLeases = this.store.leases.filter(
       (l) => l.direction === 'tenant' && l.customerId === customer.id,
     );
@@ -921,10 +983,10 @@ export class CustomersService {
     const coiEval = evaluateCoi(coi, property);
     customer.insuranceOk = coiEval.status === 'valid';
     const { portalPassword: _pw, portalInviteToken: _tok, ...safe } = customer;
-    const bill = this.billing(customer);
 
     return {
       ...safe,
+      documents: customer.documents.map((doc) => this.presentDocument(doc)),
       autoPull: bill.autoPull,
       payMethod: bill.payMethod,
       insuranceOk: customer.insuranceOk,
@@ -932,6 +994,23 @@ export class CustomersService {
       lots,
       invoices,
       payments,
+      paymentApplications: this.store.paymentApplications
+        .filter((row) => row.customerId === customer.id)
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
+      moveOuts: this.store.moveOuts
+        .filter((row) => row.customerId === customer.id)
+        .sort((a, b) => (b.moveOutDate || '').localeCompare(a.moveOutDate || '')),
+      emailLogs: this.store.emailLogs
+        .filter(
+          (row) =>
+            row.customerId === customer.id ||
+            row.customerName.toLowerCase().trim() ===
+              customer.name.toLowerCase().trim(),
+        )
+        .sort((a, b) => (b.sentAt || '').localeCompare(a.sentAt || '')),
+      qbSyncLogs: this.store.qbSyncLogs
+        .filter((row) => row.propertyId === customer.propertyId)
+        .slice(0, 20),
       lease: lease
         ? {
             ...lease,
@@ -952,7 +1031,7 @@ export class CustomersService {
           id: item.id,
           propertyId: item.propertyId,
           propertyName: yard?.name ?? '',
-          address: yard ? `${yard.address}, ${yard.city}` : '',
+          address: yard ? formatStreetCity(yard.address, yard.city) : '',
           legalEntityName: yard?.legalEntityName ?? '',
           lotNumbers: item.lotNumbers,
           monthlyRent: item.monthlyRent,
@@ -980,6 +1059,44 @@ export class CustomersService {
       };
     }
     return { ...coi, ...coiEval };
+  }
+
+  private customerInvoices(
+    customerId: string,
+    autoPull: boolean,
+  ) {
+    return this.store.invoices
+      .filter((invoice) => invoice.customerId === customerId)
+      .sort((a, b) => (b.issuedAt || '').localeCompare(a.issuedAt || ''))
+      .map((invoice) => ({
+        ...invoice,
+        number: invoice.number ?? invoice.id,
+        collectionMethod: autoPull ? ('ach_debit' as const) : ('send_invoice' as const),
+        lines: this.store.invoiceLines
+          .filter((line) => line.invoiceId === invoice.id)
+          .map((line) => ({
+            id: line.id,
+            description: line.description,
+            itemType: line.itemType,
+            quantity: line.quantity,
+            rate: line.rate,
+            amount: line.amount,
+          })),
+      }));
+  }
+
+  private customerPayments(customerId: string) {
+    return this.store.payments
+      .filter((payment) => payment.customerId === customerId)
+      .sort((a, b) => (b.paidAt || '').localeCompare(a.paidAt || ''))
+      .map((payment) => ({
+        id: payment.id,
+        amount: payment.amount,
+        method: payment.method,
+        status: payment.status,
+        paidAt: payment.paidAt,
+        reference: payment.reference ?? '',
+      }));
   }
 
   private summary(c: (typeof this.store.customers)[number]) {

@@ -16,6 +16,9 @@ export type StoredSpace = {
   vacantSince?: string;
   customerId?: string;
   customerName?: string;
+  phone?: string;
+  leaseStart?: string;
+  leaseEnd?: string;
   archived?: boolean;
   text?: string;
 };
@@ -36,6 +39,9 @@ export type StoredMark = {
 export type StoredYard = {
   id: string;
   name: string;
+  fullName?: string;
+  address?: string;
+  city?: string;
   kind: string;
   length: number;
   width: number;
@@ -175,6 +181,22 @@ export function archiveYard(store: YardStore, id: string) {
   const yard = store.yards.find((item) => item.id === id);
   if (!yard) return;
   yard.archived = true;
+  writeYard(store, yard);
+}
+
+export function restoreYard(store: YardStore, id: string) {
+  const yard = store.yards.find((item) => item.id === id);
+  if (!yard) return;
+  yard.archived = false;
+  writeYard(store, yard);
+}
+
+export function restoreSpace(store: YardStore, yardId: string, spaceId: string) {
+  const yard = store.yards.find((item) => item.id === yardId);
+  if (!yard) return;
+  const space = yard.spaces?.find((item) => item.id === spaceId);
+  if (!space) return;
+  space.archived = false;
   writeYard(store, yard);
 }
 

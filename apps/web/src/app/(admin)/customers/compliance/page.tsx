@@ -13,6 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Segmented } from "@/components/ui/segmented";
+import { YardNameBlock } from "@/components/yard-name-block";
+import type { Property } from "@/lib/api";
 
 const ISSUE_COI: CoiStatus[] = [
   "missing",
@@ -25,7 +27,7 @@ type GapFilter = "all" | "coi" | "plates" | "lease";
 
 type ComplianceRow = {
   customer: CustomerSummary;
-  yardName: string;
+  yard?: Property;
   gaps: string[];
   kinds: ("coi" | "plates" | "lease")[];
 };
@@ -97,7 +99,7 @@ export default function CustomersCompliancePage() {
       const yard = properties.find((p) => p.id === c.propertyId);
       list.push({
         customer: c,
-        yardName: yard?.name ?? "—",
+        yard,
         gaps,
         kinds,
       });
@@ -184,10 +186,20 @@ export default function CustomersCompliancePage() {
                     <CardBody className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
                         <p className="font-semibold">{row.customer.name}</p>
-                        <p className="text-sm text-[var(--muted)]">
-                          {row.yardName} · {row.customer.email} ·{" "}
-                          {row.customer.phone}
-                        </p>
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-[var(--muted)]">
+                          {row.yard ? (
+                            <YardNameBlock
+                              propertyId={row.yard.id}
+                              name={row.yard.name}
+                              fullName={row.yard.fullName}
+                            />
+                          ) : (
+                            <span>—</span>
+                          )}
+                          <span>
+                            {row.customer.email} · {row.customer.phone}
+                          </span>
+                        </div>
                         <div className="mt-2 flex flex-wrap gap-1.5">
                           {row.gaps.map((g) => (
                             <Badge

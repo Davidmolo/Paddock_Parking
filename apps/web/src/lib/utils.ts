@@ -21,3 +21,8 @@ export function occupancyRate(occupied: number, total: number) {
   if (!total) return 0;
   return (occupied / total) * 100;
 }
+
+/** David 28 Nov: lot dimensions on the map show as whole feet. */
+export function formatFeet(value: number) {
+  return Math.round(value);
+}

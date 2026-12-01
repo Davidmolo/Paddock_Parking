@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataStoreService } from '../data/data-store.service.js';
+import { formatStreetCity } from '../data/property-display.js';
 import {
   evaluateCoi,
   isRenewalNoticeDue,
@@ -27,21 +28,35 @@ export class DashboardService {
         overdueInvoices: 0,
         revenueTrend: [0, 0, 0, 0, 0, 0],
       };
+      const yardInvoices = this.store.invoices.filter(
+        (invoice) => invoice.propertyId === p.id,
+      );
+      const useCarl = yardInvoices.some((invoice) =>
+        String(invoice.id).startsWith('carl-'),
+      );
+      const open = yardInvoices.filter((invoice) => invoice.balance > 0);
+      const overdueRows = open.filter((invoice) => invoice.status === 'overdue');
+      const projectedMonthly = useCarl
+        ? yardLots
+            .filter((lot) => lot.status === 'occupied')
+            .reduce((sum, lot) => sum + lot.monthlyRate, 0)
+        : metrics.projectedMonthly;
+      const overdue = useCarl
+        ? overdueRows.reduce((sum, invoice) => sum + invoice.balance, 0)
+        : metrics.overdue;
+      const overdueInvoices = useCarl ? overdueRows.length : metrics.overdueInvoices;
       const tenants = this.store.customers.filter(
         (c) => c.propertyId === p.id && c.isActive,
       );
       const goodStanding = tenants.filter(
         (c) => c.paymentStatus === 'current',
       ).length;
-      const projectedGrossMargin =
-        Math.round(
-          (metrics.projectedMonthly - metrics.monthlyMortgage) * 100,
-        ) / 100;
 
       return {
         id: p.id,
         name: p.name,
-        address: `${p.address}, ${p.city}`,
+        fullName: p.fullName,
+        address: formatStreetCity(p.address, p.city),
         legalEntityName: p.legalEntityName,
         occupancy:
           yardLots.length > 0
@@ -58,11 +73,12 @@ export class DashboardService {
         },
         money: {
           revenue30d: metrics.revenue30d,
-          projectedMonthly: metrics.projectedMonthly,
+          projectedMonthly,
           monthlyMortgage: metrics.monthlyMortgage,
-          projectedGrossMargin,
-          overdue: metrics.overdue,
-          overdueInvoices: metrics.overdueInvoices,
+          projectedGrossMargin:
+            Math.round((projectedMonthly - metrics.monthlyMortgage) * 100) / 100,
+          overdue,
+          overdueInvoices,
         },
         tenantHealth: {
           totalActive: tenants.length,

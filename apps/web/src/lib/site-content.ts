@@ -1,5 +1,8 @@
 /** Marketing copy aligned to live paddockparking.com (public site). */
 
+import { liveCatalogEntries } from "@/lib/property-catalog";
+import { formatStreetCity } from "@/lib/property-display";
+
 export const SITE_PHONE = "602-922-3737";
 export const SITE_PHONE_TEL = "tel:6029223737";
 export const SITE_EMAIL = "hello@paddockparking.com";
@@ -116,27 +119,19 @@ export const PRICING_TIERS = [
   },
 ] as const;
 
-/** Public marketing locations — live yards only (David). */
-export const LOCATIONS = [
-  {
-    id: "prop-16",
-    name: "Paddock 16",
-    address: "2005 E Elwood St, Phoenix, AZ 85040",
-    maps: "https://www.google.com/maps/search/?api=1&query=2005+E+Elwood+St+Phoenix+AZ+85040",
-  },
-  {
-    id: "prop-325",
-    name: "Paddock 325",
-    address: "325 S 31st Ave, Phoenix, AZ 85009",
-    maps: "https://www.google.com/maps/search/?api=1&query=325+S+31st+Ave+Phoenix+AZ+85009",
-  },
-  {
-    id: "prop-6060",
-    name: "Paddock 6060",
-    address: "6060 W Washington St, Phoenix, AZ 85043",
-    maps: "https://www.google.com/maps/search/?api=1&query=6060+W+Washington+St+Phoenix+AZ+85043",
-  },
-] as const;
+function mapsUrl(address: string, city: string) {
+  const q = `${address} ${city}`.trim();
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
+}
+
+/** Public marketing locations — built from property-catalog (live yards). */
+export const LOCATIONS = liveCatalogEntries().map((yard) => ({
+  id: yard.id,
+  name: yard.shortName,
+  fullName: yard.fullName,
+  address: formatStreetCity(yard.address, yard.city),
+  maps: mapsUrl(yard.address, yard.city),
+}));
 
 export const FAQS = [
   {

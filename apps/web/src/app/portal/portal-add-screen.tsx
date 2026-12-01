@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { endpoints } from "@/lib/api";
 import { LEASE_AGREEMENT_FULL } from "@/lib/book-lease-copy";
 import { text } from "@/constants/text";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 import { PageHeader } from "@/components/page-header";
 import { PageTransition } from "@/components/ui/motion";
 import { Button } from "@/components/ui/button";
@@ -46,6 +47,7 @@ export function PortalAddScreen() {
   const [plate, setPlate] = useState("");
   const [signer, setSigner] = useState("");
   const [agreed, setAgreed] = useState(false);
+  const [prepaid, setPrepaid] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState("");
   const onThisYard =
@@ -62,6 +64,7 @@ export function PortalAddScreen() {
         plate,
         chargeOnFile: true,
         agreed: true,
+        prepaid,
         lesseeName: onThisYard ? undefined : signer.trim(),
       }),
     onSuccess: (result) => {
@@ -82,6 +85,17 @@ export function PortalAddScreen() {
       setError(text.portal.bookingNeedSign);
       return;
     }
+    if (step === 2) {
+      const due = home.data?.balanceDue ?? 0;
+      if (due > 0) {
+        setError(text.portal.payBeforeAddSpace);
+        return;
+      }
+      if (!prepaid) {
+        setError(text.portal.bookingPrepayNeed);
+        return;
+      }
+    }
     setError("");
     setStep((current) => Math.min(current + 1, STEPS.length - 1));
   }
@@ -92,6 +106,15 @@ export function PortalAddScreen() {
   return (
     <PageTransition>
       <PageHeader title={text.portal.addSpace} subtitle={text.portal.addSpaceHint} />
+      {home.data && home.data.balanceDue > 0 ? (
+        <div className="mb-4 max-w-xl rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900">
+          <p>{text.portal.payBeforeAddSpace}</p>
+          <p className="mt-1 font-semibold tabular-nums">{formatCurrency(home.data.balanceDue)}</p>
+          <Link href="/portal/invoices" className="mt-2 inline-block font-semibold text-[var(--accent-ink)] underline-offset-2 hover:underline">
+            {text.portal.payOpenInvoices}
+          </Link>
+        </div>
+      ) : null}
       {failed ? (
         <p className="text-sm text-rose-700">{text.portal.genericError}</p>
       ) : !ready ? (
@@ -152,7 +175,10 @@ export function PortalAddScreen() {
                       setSigner("");
                       setError("");
                     }}
-                    options={yards.map((property) => ({ value: property.id, label: property.name }))}
+                    options={yards.map((property) => ({
+              value: property.id,
+              label: property.name,
+            }))}
                   />
                 </label>
                 <label className="grid gap-1.5">
@@ -223,6 +249,26 @@ export function PortalAddScreen() {
             ) : null}
 
             {step === 2 && picked ? (
+              <>
+                <p className="text-sm text-[var(--muted)]">{text.portal.bookingPayHint}</p>
+                {picked.monthlyRate != null ? (
+                  <p className="text-sm font-semibold text-[var(--ink)]">
+                    {formatCurrency(picked.monthlyRate)} / mo
+                  </p>
+                ) : null}
+                <label className="flex items-start gap-2 text-sm text-[var(--ink)]">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4"
+                    checked={prepaid}
+                    onChange={(e) => setPrepaid(e.target.checked)}
+                  />
+                  {text.portal.bookingPrepay}
+                </label>
+              </>
+            ) : null}
+
+            {step === 3 && picked ? (
               <dl className="grid gap-2 text-sm">
                 <div className="flex justify-between gap-4">
                   <dt className="text-[var(--muted)]">{text.portal.addSpaceYard}</dt>

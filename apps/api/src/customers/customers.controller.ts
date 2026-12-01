@@ -36,8 +36,19 @@ export class CustomersController {
   findAll(
     @Query('propertyId') propertyId?: string,
     @Query('q') q?: string,
+    @Query('archive') archive?: string,
   ) {
-    return this.customersService.findAll(propertyId, q);
+    return this.customersService.findAll(propertyId, q, archive);
+  }
+
+  @Post(':id/archive')
+  archive(@Param('id') id: string) {
+    return this.customersService.setArchived(id, true);
+  }
+
+  @Post(':id/restore')
+  restore(@Param('id') id: string) {
+    return this.customersService.setArchived(id, false);
   }
 
   @Get(':id')
@@ -48,6 +59,14 @@ export class CustomersController {
   @Patch(':id/billing')
   setBilling(@Param('id') id: string, @Body() dto: PatchBillingDto) {
     return this.customersService.setBilling(id, dto);
+  }
+
+  @Post(':id/ach-auth')
+  markAchAuth(
+    @Param('id') id: string,
+    @Body() body: { onFile?: boolean; source?: 'signup' | 'portal_form' | 'staff' },
+  ) {
+    return this.customersService.markAchAuth(id, body);
   }
 
   @Patch(':id/utilities')

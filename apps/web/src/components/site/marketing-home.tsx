@@ -296,9 +296,9 @@ export function MarketingHome() {
             Wherever Your Jobs Are, We&apos;re Close
           </h2>
           <p className="mt-3 text-[#64748b]">
-            Paddock 16, Paddock 325, and Paddock 6060 — stop driving across town.
+            Four Phoenix yards under the names customers see on leases — stop driving across town.
           </p>
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {LOCATIONS.map((loc) => (
               <article
                 key={loc.id}

@@ -13,14 +13,20 @@ import {
   collections as seedCollections,
   customers as seedCustomers,
   DEMO_USER,
+  emailLogs as seedEmailLogs,
   invoices as seedInvoices,
+  invoiceLines as seedInvoiceLines,
   leases as seedLeases,
+  moveOuts as seedMoveOuts,
+  paymentApplications as seedPaymentApplications,
+  qbSyncLogs as seedQbSyncLogs,
   lots as seedLots,
   notifications as seedNotifications,
   payments as seedPayments,
   properties as seedProperties,
   propertyMetrics,
 } from './seed.js';
+import { yardFullName, yardShortName } from './property-display.js';
 import { ensurePaddockLayouts } from '../yards/paddock-layout.js';
 import type { StoredYard } from '../yards/yard-store.js';
 import type {
@@ -30,7 +36,12 @@ import type {
   Customer,
   DemoUser,
   Invoice,
+  CarlEmailLog,
+  CarlMoveOut,
+  CarlQbSyncLog,
+  InvoiceLine,
   Lease,
+  PaymentApplication,
   Lot,
   OpsNotification,
   Payment,
@@ -43,6 +54,11 @@ type RuntimeState = {
   customers: Customer[];
   lots: Lot[];
   invoices: Invoice[];
+  invoiceLines: InvoiceLine[];
+  paymentApplications: PaymentApplication[];
+  moveOuts: CarlMoveOut[];
+  emailLogs: CarlEmailLog[];
+  qbSyncLogs: CarlQbSyncLog[];
   payments: Payment[];
   collections: CollectionAccount[];
   leases: Lease[];
@@ -51,10 +67,27 @@ type RuntimeState = {
   notifications: OpsNotification[];
   yards: StoredYard[];
   vendors: Vendor[];
+  opsMeta?: {
+    lastPendingDigestDate?: string;
+    quickBooksDevConnected?: boolean;
+    quickBooksOAuthState?: string;
+    quickBooksOAuthStateAt?: string;
+    quickBooksConnections?: QuickBooksStoredConnection[];
+  };
+};
+
+export type QuickBooksStoredConnection = {
+  realmId: string;
+  refreshToken: string;
+  accessToken?: string;
+  accessTokenExpiresAt?: string;
+  environment: 'sandbox' | 'production';
+  connectedAt: string;
 };
 
 export type Vendor = {
   id: string;
+  companyName: string;
   name: string;
   trade: string;
   phone: string;
@@ -64,11 +97,12 @@ export type Vendor = {
 
 const PEDRO: Vendor = {
   id: "vendor-pedro",
+  companyName: "Valley Gate Service",
   name: "Pedro",
   trade: "Gates",
   phone: "",
   propertyId: "prop-325",
-  job: "Fixed the gates at Paddock 325",
+  job: "Fixed the gates at Paddock Parking 325",
 };
 
 function runtimeFile() {
@@ -142,6 +176,125 @@ function mergeById<T extends { id: string }>(
   return [...created, ...base];
 }
 
+function hasCarlRows<T extends { id: string }>(rows: T[]) {
+  return rows.some((row) => String(row.id).startsWith('carl-'));
+}
+
+/** When Carl billing is loaded, drop practice seed rows and keep portal demo + Carl. */
+function mergeCarlBilling<T extends { id: string; customerId?: string }>(
+  seedRows: readonly T[],
+  savedRows: unknown,
+): T[] {
+  const saved = asRows<T>(savedRows);
+  if (!hasCarlRows(saved)) return mergeById(seedRows, savedRows);
+  const demoId = 'c-portal-demo';
+  const demo = seedRows.filter((row) => row.customerId === demoId);
+  const fromSaved = saved.filter(
+    (row) =>
+      String(row.id).startsWith('carl-') || row.customerId === demoId,
+  );
+  const demoIds = new Set(demo.map((row) => row.id));
+  const mergedDemo = demo.map(
+    (row) => fromSaved.find((item) => item.id === row.id) ?? structuredClone(row),
+  );
+  const carlOnly = fromSaved.filter((row) => !demoIds.has(row.id));
+  return [...mergedDemo, ...carlOnly];
+}
+
+const PRACTICE_BOOKING_IDS = new Set(['bk1', 'bk2', 'bk3', 'bk-demo']);
+
+function carlCustomersInExport(savedCustomers: unknown) {
+  return asRows<Customer>(savedCustomers).some((row) =>
+    String(row.id).startsWith('carl-c-'),
+  );
+}
+
+/** After Carl import, onboarding demo bookings are dropped. */
+function mergeCarlBookings(
+  seed: readonly Booking[],
+  savedRows: unknown,
+  savedCustomers: unknown,
+): Booking[] {
+  const saved = asRows<Booking>(savedRows);
+  if (!carlCustomersInExport(savedCustomers)) {
+    return mergeById(seed, savedRows);
+  }
+  return saved.filter((row) => !PRACTICE_BOOKING_IDS.has(row.id));
+}
+
+function mergeCarlCertificates(
+  seed: readonly CertificateOfInsurance[],
+  savedRows: unknown,
+  savedCustomers: unknown,
+): CertificateOfInsurance[] {
+  const saved = asRows<CertificateOfInsurance>(savedRows);
+  if (!carlCustomersInExport(savedCustomers)) {
+    return mergeById(seed, savedRows);
+  }
+  return saved.filter((row) => String(row.id).startsWith('carl-coi-'));
+}
+
+function mergeCarlNotifications(
+  seed: readonly OpsNotification[],
+  savedRows: unknown,
+  savedCustomers: unknown,
+): OpsNotification[] {
+  if (!carlCustomersInExport(savedCustomers)) {
+    return mergeById(seed, savedRows);
+  }
+  return asRows<OpsNotification>(savedRows);
+}
+
+function mergeCarlLeases(seed: readonly Lease[], savedRows: unknown): Lease[] {
+  const saved = asRows<Lease>(savedRows);
+  if (!saved.some((row) => String(row.id).startsWith('carl-'))) {
+    return mergeById(seed, savedRows);
+  }
+  const landlords = seed.filter((row) => row.direction === 'landlord');
+  const live = saved.filter(
+    (row) =>
+      String(row.id).startsWith('carl-') || row.customerId === 'c-portal-demo',
+  );
+  return [...landlords, ...live];
+}
+
+const PORTAL_DEMO_LOTS = new Set(['elw-demo-1', 'elw-demo-2']);
+
+/** After Carl import, real tenants replace practice customers (Golden Horn, etc.). */
+function mergeCarlCustomers(
+  seed: readonly Customer[],
+  savedRows: unknown,
+): Customer[] {
+  const saved = asRows<Customer>(savedRows);
+  if (!saved.some((row) => String(row.id).startsWith('carl-c-'))) {
+    return mergeById(seed, savedRows);
+  }
+  const portal =
+    saved.find((row) => row.id === 'c-portal-demo') ??
+    seed.find((row) => row.id === 'c-portal-demo');
+  const carl = saved.filter((row) => String(row.id).startsWith('carl-c-'));
+  return portal ? [portal, ...carl] : carl;
+}
+
+/** After Carl import, lots come from export — keep portal demo stalls only from seed. */
+function mergeCarlLots(seed: readonly Lot[], savedRows: unknown): Lot[] {
+  const saved = asRows<Lot>(savedRows);
+  if (
+    !saved.some(
+      (row) =>
+        String(row.id).startsWith('carl-l-') ||
+        String(row.customerId ?? '').startsWith('carl-c-'),
+    )
+  ) {
+    return mergeById(seed, savedRows);
+  }
+  const portal = seed
+    .filter((row) => PORTAL_DEMO_LOTS.has(row.id))
+    .map((row) => saved.find((item) => item.id === row.id) ?? structuredClone(row));
+  const live = saved.filter((row) => !PORTAL_DEMO_LOTS.has(row.id));
+  return [...live, ...portal];
+}
+
 function mergeUser(saved: unknown): DemoUser {
   const base = structuredClone(DEMO_USER);
   if (!saved || typeof saved !== 'object') return base;
@@ -180,15 +333,20 @@ function readState(): { state: RuntimeState; write: boolean } {
       state: {
         version: 1,
         user: structuredClone(DEMO_USER),
-        customers: mergeById(seedCustomers, []),
-        lots: mergeById(seedLots, []),
-        invoices: mergeById(seedInvoices, []),
-        payments: mergeById(seedPayments, []),
-        collections: mergeById(seedCollections, []),
-        leases: mergeById(seedLeases, []),
-        bookings: mergeById(seedBookings, legacy),
-        certificates: mergeById(seedCertificates, []),
-        notifications: mergeById(seedNotifications, []),
+        customers: mergeCarlCustomers(seedCustomers, []),
+        lots: mergeCarlLots(seedLots, []),
+        invoices: mergeCarlBilling(seedInvoices, []),
+        invoiceLines: [],
+        paymentApplications: [],
+        moveOuts: [],
+        emailLogs: [],
+        qbSyncLogs: [],
+        payments: mergeCarlBilling(seedPayments, []),
+        collections: mergeCarlBilling(seedCollections, []),
+        leases: mergeCarlLeases(seedLeases, []),
+        bookings: mergeCarlBookings(seedBookings, legacy, []),
+        certificates: mergeCarlCertificates(seedCertificates, [], []),
+        notifications: mergeCarlNotifications(seedNotifications, [], []),
         yards: [],
         vendors: [PEDRO],
       },
@@ -206,17 +364,43 @@ function readState(): { state: RuntimeState; write: boolean } {
     state: {
       version: 1,
       user: mergeUser(saved.user),
-      customers: mergeById(seedCustomers, saved.customers),
-      lots: mergeById(seedLots, saved.lots),
-      invoices: mergeById(seedInvoices, saved.invoices),
-      payments: mergeById(seedPayments, saved.payments),
-      collections: mergeById(seedCollections, saved.collections),
-      leases: mergeById(seedLeases, saved.leases),
-      bookings: mergeById(seedBookings, saved.bookings),
-      certificates: mergeById(seedCertificates, saved.certificates),
-      notifications: mergeById(seedNotifications, saved.notifications),
+      customers: mergeCarlCustomers(seedCustomers, saved.customers),
+      lots: mergeCarlLots(seedLots, saved.lots),
+      invoices: mergeCarlBilling(seedInvoices, saved.invoices),
+      invoiceLines: saved.invoiceLines
+        ? asRows<InvoiceLine>(saved.invoiceLines)
+        : [],
+      paymentApplications: asRows<PaymentApplication>(
+        saved.paymentApplications ?? seedPaymentApplications,
+      ),
+      moveOuts: asRows<CarlMoveOut>(saved.moveOuts ?? seedMoveOuts),
+      emailLogs: asRows<CarlEmailLog>(saved.emailLogs ?? seedEmailLogs),
+      qbSyncLogs: asRows<CarlQbSyncLog>(saved.qbSyncLogs ?? seedQbSyncLogs),
+      payments: mergeCarlBilling(seedPayments, saved.payments),
+      collections: mergeCarlBilling(seedCollections, saved.collections),
+      leases: mergeCarlLeases(seedLeases, saved.leases),
+      bookings: mergeCarlBookings(
+        seedBookings,
+        saved.bookings,
+        saved.customers,
+      ),
+      certificates: mergeCarlCertificates(
+        seedCertificates,
+        saved.certificates,
+        saved.customers,
+      ),
+      notifications: mergeCarlNotifications(
+        seedNotifications,
+        saved.notifications,
+        saved.customers,
+      ),
       yards: asRows<StoredYard>(saved.yards),
-      vendors: Array.isArray(saved.vendors) ? asRows<Vendor>(saved.vendors) : [PEDRO],
+      vendors: Array.isArray(saved.vendors)
+        ? asRows<Vendor>(saved.vendors).map((vendor) => ({
+            ...vendor,
+            companyName: vendor.companyName?.trim() || '',
+          }))
+        : [PEDRO],
     },
   };
 }
@@ -241,13 +425,18 @@ export class DataStoreService {
       ...seedProperties,
       ...this.yards
         .filter((yard) => !yard.archived && !seedProperties.some((property) => property.id === yard.id))
-        .map((yard) => ({
-          id: yard.id,
-          name: yard.name,
-          address: yard.name,
-          city: 'Phoenix, AZ',
-          legalEntityName: yard.lease?.lessee || yard.name,
-        })),
+        .map((yard) => {
+          const line = [yard.address, yard.city].filter(Boolean).join(', ');
+          const short = yardShortName(yard.id, yard.name, line || yard.address);
+          return {
+            id: yard.id,
+            name: short,
+            fullName: yardFullName(yard.id, short, line || yard.address, yard.fullName),
+            address: yard.address?.trim() || '',
+            city: yard.city?.trim() || 'Phoenix, AZ',
+            legalEntityName: yard.lease?.lessee || short,
+          };
+        }),
     ];
   }
 
@@ -255,6 +444,11 @@ export class DataStoreService {
   customers!: Customer[];
   lots!: Lot[];
   invoices!: Invoice[];
+  invoiceLines!: InvoiceLine[];
+  paymentApplications!: PaymentApplication[];
+  moveOuts!: CarlMoveOut[];
+  emailLogs!: CarlEmailLog[];
+  qbSyncLogs!: CarlQbSyncLog[];
   payments!: Payment[];
   collections!: CollectionAccount[];
   leases!: Lease[];
@@ -271,12 +465,30 @@ export class DataStoreService {
   constructor() {
     const loaded = readState();
     this.state = loaded.state;
+    if (!Array.isArray(this.state.invoiceLines)) this.state.invoiceLines = [];
+    if (!Array.isArray(this.state.paymentApplications)) {
+      this.state.paymentApplications = [];
+    }
+    if (!Array.isArray(this.state.moveOuts)) this.state.moveOuts = [];
+    if (!Array.isArray(this.state.emailLogs)) this.state.emailLogs = [];
+    if (!Array.isArray(this.state.qbSyncLogs)) this.state.qbSyncLogs = [];
+    if (!this.state.opsMeta) this.state.opsMeta = {};
+    if (!this.state.opsMeta) this.state.opsMeta = {};
     const seen = new WeakMap<object, unknown>();
     const save = () => this.flush();
     this.user = track(this.state.user, save, seen);
     this.customers = track(this.state.customers, save, seen);
     this.lots = track(this.state.lots, save, seen);
     this.invoices = track(this.state.invoices, save, seen);
+    this.invoiceLines = track(this.state.invoiceLines, save, seen);
+    this.paymentApplications = track(
+      this.state.paymentApplications,
+      save,
+      seen,
+    );
+    this.moveOuts = track(this.state.moveOuts, save, seen);
+    this.emailLogs = track(this.state.emailLogs, save, seen);
+    this.qbSyncLogs = track(this.state.qbSyncLogs, save, seen);
     this.payments = track(this.state.payments, save, seen);
     this.collections = track(this.state.collections, save, seen);
     this.leases = track(this.state.leases, save, seen);
@@ -290,6 +502,59 @@ export class DataStoreService {
     if (loaded.write || addedPaddock) this.flush();
     process.once('SIGTERM', () => this.flush());
     process.once('SIGINT', () => this.flush());
+  }
+
+  pendingDigestSentToday() {
+    const today = new Date().toISOString().slice(0, 10);
+    return this.state.opsMeta?.lastPendingDigestDate === today;
+  }
+
+  markPendingDigestSent() {
+    if (!this.state.opsMeta) this.state.opsMeta = {};
+    this.state.opsMeta.lastPendingDigestDate = new Date().toISOString().slice(0, 10);
+    this.flush();
+  }
+
+  setQuickBooksDevConnected(on: boolean) {
+    if (!this.state.opsMeta) this.state.opsMeta = {};
+    this.state.opsMeta.quickBooksDevConnected = on;
+    this.flush();
+  }
+
+  quickBooksDevConnected() {
+    return Boolean(this.state.opsMeta?.quickBooksDevConnected);
+  }
+
+  setQuickBooksOAuthState(state: string) {
+    if (!this.state.opsMeta) this.state.opsMeta = {};
+    this.state.opsMeta.quickBooksOAuthState = state;
+    this.state.opsMeta.quickBooksOAuthStateAt = new Date().toISOString();
+    this.flush();
+  }
+
+  validateQuickBooksOAuthState(state: string) {
+    const saved = this.state.opsMeta?.quickBooksOAuthState;
+    if (!saved || saved !== state) return false;
+    const at = Date.parse(this.state.opsMeta?.quickBooksOAuthStateAt ?? '');
+    if (Number.isNaN(at) || Date.now() - at > 15 * 60 * 1000) return false;
+    delete this.state.opsMeta!.quickBooksOAuthState;
+    delete this.state.opsMeta!.quickBooksOAuthStateAt;
+    this.flush();
+    return true;
+  }
+
+  quickBooksConnections(): QuickBooksStoredConnection[] {
+    return [...(this.state.opsMeta?.quickBooksConnections ?? [])];
+  }
+
+  upsertQuickBooksConnection(row: QuickBooksStoredConnection) {
+    if (!this.state.opsMeta) this.state.opsMeta = {};
+    const list = this.state.opsMeta.quickBooksConnections ?? [];
+    const next = list.filter((item) => item.realmId !== row.realmId);
+    next.push(row);
+    this.state.opsMeta.quickBooksConnections = next;
+    this.state.opsMeta.quickBooksDevConnected = false;
+    this.flush();
   }
 
   private flush() {

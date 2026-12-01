@@ -7,7 +7,7 @@ import {
   sitePlanUrl,
   type SitePlanSlug,
 } from "@/lib/site-plans";
-import { lotHoverDetail } from "@/lib/lot-availability";
+import { buildSitePlanLotMeta } from "@/lib/lot-availability";
 import { cn } from "@/lib/utils";
 
 type TenantInfo = {
@@ -15,6 +15,8 @@ type TenantInfo = {
   name: string;
   monthlyRate: number;
   leaseStart?: string;
+  leaseEnd?: string;
+  phone?: string;
 };
 
 type Props = {
@@ -57,41 +59,18 @@ export function YardSitePlanEmbed({
     if (!win || !readyRef.current[targetSlug]) return;
 
     const map: Record<string, Lot["status"]> = {};
-    const meta: Record<
-      string,
-      {
-        statusLabel: string;
-        tenant?: string;
-        rate?: number;
-        detail?: string;
-      }
-    > = {};
+    const meta: Record<string, ReturnType<typeof buildSitePlanLotMeta>> = {};
 
     for (const [number, lot] of byNumber) {
       map[number] = lot.status;
       const tenant = tenantsByLotId[lot.id];
-      const statusLabel =
-        lot.status === "available"
-          ? "Available"
-          : lot.status === "available_soon"
-            ? "Available soon"
-            : lot.status === "occupied"
-              ? "Occupied"
-              : lot.status === "reserved"
-                ? "Reserved"
-                : "Maintenance";
-
-      const detail = lotHoverDetail(lot, {
+      meta[number] = buildSitePlanLotMeta(lot, {
         tenantName: tenant?.name,
         rate: tenant?.monthlyRate ?? lot.monthlyRate,
+        phone: tenant?.phone,
+        leaseStart: tenant?.leaseStart,
+        leaseEnd: tenant?.leaseEnd,
       });
-
-      meta[number] = {
-        statusLabel,
-        tenant: tenant?.name,
-        rate: tenant?.monthlyRate ?? lot.monthlyRate,
-        detail,
-      };
     }
 
     win.postMessage(

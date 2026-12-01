@@ -5,6 +5,18 @@ export class SaveYardDto {
   @IsString()
   name!: string;
 
+  @IsOptional()
+  @IsString()
+  fullName?: string;
+
+  @IsOptional()
+  @IsString()
+  address?: string;
+
+  @IsOptional()
+  @IsString()
+  city?: string;
+
   @IsIn(['square', 'radius', 'picture'])
   kind!: 'square' | 'radius' | 'picture';
 

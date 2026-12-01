@@ -20,13 +20,19 @@ import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Segmented } from "@/components/ui/segmented";
-import { formatCurrency, cn } from "@/lib/utils";
+import { cn, formatFeet } from "@/lib/utils";
 import { ACRE_COLORS, effectiveAcres } from "@/lib/lot-layout";
 import { AddSpaces, AddYardForm, liveSpaces, loadYards, saveYards, spaceTone, yardTitle, YardSolid } from "@/components/lots/blank-yard";
 import { InventoryDrawLayout } from "@/components/lots/inventory-draw-layout";
 import type { AddedYard, YardSpace } from "@/components/lots/types";
 import { YardSitePlanEmbed } from "@/components/lots/yard-site-plan-embed";
+import {
+  CustomSpaceCardLines,
+  PaddockSpaceCardLines,
+} from "@/components/lots/space-lot-card-lines";
+import { formatLotSizeFeet } from "@/lib/lot-availability";
 import { text } from "@/constants/text";
+import { propertyFullName } from "@/lib/property-display";
 import {
   resolveSitePlan,
   SITE_PLAN_OPTIONS,
@@ -154,6 +160,13 @@ export default function LotsPage() {
       setSpacing(false);
       setMoving(false);
       setRedraw(false);
+    } else if (!propertyId.startsWith("yard-")) {
+      setCustomId(null);
+      setAdding(false);
+      setEditingId(null);
+      setSpacing(false);
+      setMoving(false);
+      setRedraw(false);
     }
   }, [propertyId]);
 
@@ -184,6 +197,12 @@ export default function LotsPage() {
   }, [yardRows, queryClient, refreshProperties]);
 
   const customYard = yards.find((yard) => yard.id === customId) ?? null;
+  const showDrawnYardMap = Boolean(
+    customYard &&
+      (customYard.id.startsWith("yard-") ||
+        (PADDOCK_EDITOR.has(customYard.id) && (spacing || moving || redraw))),
+  );
+  const editorYardId = customYard?.id ?? (PADDOCK_EDITOR.has(mapYardId) ? mapYardId : null);
   const editing = yards.find((yard) => yard.id === editingId) ?? null;
   const people = (customers ?? []).map((item) => ({ id: item.id, name: item.name }));
   const spaceOpen = Boolean(customYard && spacing);
@@ -427,17 +446,23 @@ export default function LotsPage() {
   const tenantsByLotId = useMemo(() => {
     const map: Record<
       string,
-      | { id: string; name: string; monthlyRate: number; leaseStart?: string }
+      | { id: string; name: string; monthlyRate: number; leaseStart?: string; leaseEnd?: string; phone?: string }
       | undefined
     > = {};
     for (const lot of lots) {
-      if (!lot.customerId) continue;
-      const cust = (customers ?? []).find((c) => c.id === lot.customerId);
+      if (lot.status === "available" || lot.status === "maintenance") continue;
+      const cust = lot.customerId
+        ? (customers ?? []).find((c) => c.id === lot.customerId)
+        : undefined;
+      const name = lot.customerName ?? cust?.name;
+      if (!name && !lot.customerId) continue;
       map[lot.id] = {
-        id: lot.customerId,
-        name: lot.customerName ?? cust?.name ?? "Tenant",
+        id: lot.customerId ?? lot.id,
+        name: name ?? "Tenant",
         monthlyRate: lot.monthlyRate,
         leaseStart: cust?.leaseStart,
+        leaseEnd: cust?.leaseEnd,
+        phone: cust?.phone,
       };
     }
     return map;
@@ -576,6 +601,7 @@ export default function LotsPage() {
                   <button
                     key={opt.propertyId}
                     type="button"
+                    title={propertyFullName(opt.propertyId)}
                     onClick={() => {
                       setAdding(false);
                       setEditingId(null);
@@ -608,7 +634,7 @@ export default function LotsPage() {
                         setRedraw(false);
                         setCustomId(yard.id);
                       }}
-                      title={yard.name}
+                      title={yard.fullName ?? yard.name}
                       className={cn(
                         "h-9 rounded-xl border px-3 text-xs font-semibold transition",
                         customId === yard.id
@@ -616,7 +642,7 @@ export default function LotsPage() {
                           : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]",
                       )}
                     >
-                      {yardTitle(yard.name)}
+                      {yardTitle(yard.name, yard.id, yard.address)}
                     </button>
                   </span>
                 ))}
@@ -685,7 +711,7 @@ export default function LotsPage() {
                     : undefined
                 }
               />
-            ) : customYard ? (
+            ) : showDrawnYardMap ? (
               redraw ? (
                 <InventoryDrawLayout
                   yard={customYard}
@@ -783,19 +809,7 @@ export default function LotsPage() {
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                        <p className="text-xs text-[var(--muted)]">
-                          {text.blankYard[space.use]} · {text.blankYard.spaceStatus[space.status ?? "available"]}
-                        </p>
-                        <p className="text-xs text-[var(--muted)]">
-                          {space.length} × {space.width} {text.blankYard.ft}
-                        </p>
-                        <p className="text-sm font-medium">
-                          {formatCurrency(space.monthlyRate ?? 0)}
-                          <span className="text-[var(--muted)]">/mo</span>
-                        </p>
-                        <p className="truncate text-[11px] text-[var(--muted)]">
-                          {space.customerName || text.blankYard.spaceUnassigned}
-                        </p>
+                        <CustomSpaceCardLines space={space} />
                       </CardBody>
                     </Card>
                   </StaggerItem>
@@ -823,18 +837,11 @@ export default function LotsPage() {
                           <p className="font-semibold">#{lot.number}</p>
                           <Badge tone={meta.tone}>{lot.status}</Badge>
                         </div>
-                        <p className="text-xs text-[var(--muted)]">
-                          {lot.lotTypeLabel}
-                          {lot.acres != null ? ` · ${lot.acres} ac` : ""}
-                        </p>
-                        <p className="text-xs text-[var(--muted)]">{lot.size}</p>
-                        <p className="text-sm font-medium">
-                          {formatCurrency(lot.monthlyRate)}
-                          <span className="text-[var(--muted)]">/mo</span>
-                        </p>
-                        <p className="truncate text-[11px] text-[var(--muted)]">
-                          {lot.customerName ?? "Unassigned"} · {yard?.name}
-                        </p>
+                        <PaddockSpaceCardLines
+                          lot={lot}
+                          tenant={tenantsByLotId[lot.id]}
+                          yardName={yard?.name}
+                        />
                       </CardBody>
                     </Card>
                   </button>
@@ -871,7 +878,7 @@ export default function LotsPage() {
                 <h2 className="text-xl font-semibold">{openSpace?.label ?? text.blankYard.spaceTitle}</h2>
                 {openSpace ? (
                   <p className="text-sm text-[var(--muted)]">
-                    {text.blankYard[openSpace.use]} · {openSpace.length} × {openSpace.width} {text.blankYard.ft}
+                    {text.blankYard[openSpace.use]} · {formatFeet(openSpace.length)} × {formatFeet(openSpace.width)} {text.blankYard.ft}
                   </p>
                 ) : null}
               </div>
@@ -919,7 +926,7 @@ export default function LotsPage() {
                 </p>
                 <h2 className="text-xl font-semibold">#{lot.number}</h2>
                 <p className="text-sm text-[var(--muted)]">
-                  {lot.lotTypeLabel} · {lot.size}
+                  {lot.lotTypeLabel} · {formatLotSizeFeet(lot.size)}
                   {lot.acres != null ? ` · ${lot.acres} ac` : ""}
                 </p>
               </div>

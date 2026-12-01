@@ -200,6 +200,12 @@ export class BookingsController {
     return this.bookingsService.complianceQueue();
   }
 
+  /** David 28 Nov: one daily staff email for pending requests. */
+  @Post('pending-digest')
+  pendingDigest() {
+    return this.bookingsService.sendPendingDigest();
+  }
+
   @Post()
   create(@Body() dto: CreateBookingDto) {
     return this.bookingsService.create(dto);

@@ -95,6 +95,7 @@ export type PortalHome = {
   paymentStatus: "current" | "past_due" | "notice";
   securityDeposit: number;
   achEnabled: boolean;
+  achAuthOnFile?: boolean;
   autoPull: boolean;
   payMethod: "card" | "ach";
   contractType: "month_to_month" | "fixed";

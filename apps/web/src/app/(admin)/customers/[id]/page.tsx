@@ -7,7 +7,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, FileText, ShieldCheck, CreditCard } from "lucide-react";
 import { ApiError, endpoints, type CustomerDetail, type LeaseStage } from "@/lib/api";
 import { LEASE_STAGES } from "@/lib/lease-stages";
+import { useApp } from "@/components/app-provider";
 import { queryKeys } from "@/lib/prefetch";
+import { usePagination } from "@/hooks/use-pagination";
+import { ListPagination } from "@/components/ui/list-pagination";
+import { YardCell } from "@/components/yard-name-block";
 import { PageHeader } from "@/components/page-header";
 import { PageTransition, Stagger, StaggerItem } from "@/components/ui/motion";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -18,6 +22,7 @@ import { SelectMenu } from "@/components/ui/select-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BookingRow, bookingTone } from "@/components/bookings/booking-row";
 import { text } from "@/constants/text";
+import { formatStreetCity, propertyShortName } from "@/lib/property-display";
 import { formatCurrency } from "@/lib/utils";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4001";
@@ -62,6 +67,10 @@ export default function CustomerDetailPage() {
     queryFn: () => endpoints.complianceQueue(),
   });
 
+  const { properties } = useApp();
+  const invoicePaging = usePagination(data?.invoices ?? []);
+  const paymentPaging = usePagination(data?.payments ?? []);
+
   const requiredEntity =
     data?.certificate.requiredAdditionalInsured ||
     data?.property?.legalEntityName ||
@@ -104,6 +113,17 @@ export default function CustomerDetailPage() {
     setCoiNotes(data.certificate.notes ?? "");
     setLeaseStage(data.lease?.stage ?? "not_contacted");
   }, [data]);
+
+  const archiveToggle = useMutation({
+    mutationFn: () =>
+      data?.isActive
+        ? endpoints.archiveCustomer(id)
+        : endpoints.restoreCustomer(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.customer(id) });
+      void queryClient.invalidateQueries({ queryKey: ["customers"] });
+    },
+  });
 
   const saveCoi = useMutation({
     mutationFn: () =>
@@ -168,6 +188,14 @@ export default function CustomerDetailPage() {
     },
     onError: (err) => {
       setBillError(err instanceof ApiError ? err.message : text.portal.genericError);
+    },
+  });
+
+  const achAuth = useMutation({
+    mutationFn: () =>
+      endpoints.markCustomerAchAuth(id, { onFile: true, source: "staff" }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.customer(id) });
     },
   });
 
@@ -307,7 +335,9 @@ export default function CustomerDetailPage() {
           id: data.lease?.id ?? data.id,
           propertyId: data.propertyId,
           propertyName: data.property?.name ?? "—",
-          address: data.property ? `${data.property.address}, ${data.property.city}` : "",
+          address: data.property
+            ? formatStreetCity(data.property.address, data.property.city)
+            : "",
           legalEntityName: data.property?.legalEntityName ?? "",
           lotNumbers: data.lots.map((lot) => lot.number),
           monthlyRent:
@@ -324,7 +354,9 @@ export default function CustomerDetailPage() {
     yardLeases
       .map((yard) => {
         const lots = yard.lotNumbers.map((number) => `#${number}`).join(", ") || "Unassigned";
-        return `${yard.propertyName}: ${lots}`;
+        const label =
+          propertyShortName(yard.propertyId, yard.propertyName) || yard.propertyName;
+        return `${label}: ${lots}`;
       })
       .join(" · ") || "Unassigned";
 
@@ -334,19 +366,35 @@ export default function CustomerDetailPage() {
         title={data.name}
         subtitle={`${data.contactName} · ${data.email} · ${data.phone}`}
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Link href="/customers">
               <Button variant="secondary">
                 <ArrowLeft className="h-4 w-4" />
                 All customers
               </Button>
             </Link>
+            <Button
+              variant="secondary"
+              disabled={archiveToggle.isPending}
+              onClick={() => archiveToggle.mutate()}
+            >
+              {data.isActive
+                ? text.admin.archiveCustomer
+                : text.admin.restoreCustomer}
+            </Button>
             <Badge tone={paymentTone[data.paymentStatus]}>
               {data.paymentStatus.replace("_", " ")}
             </Badge>
           </div>
         }
       />
+      {!data.isActive ? (
+        <Card interactive={false} className="mb-4 border-amber-200 bg-amber-50/80">
+          <CardBody className="py-3 text-sm text-amber-900">
+            {text.admin.customerArchived}
+          </CardBody>
+        </Card>
+      ) : null}
       <BookingRow
         viewAllHref={`/customers/${data.id}/bookings`}
         items={(allBookings ?? [])
@@ -357,7 +405,12 @@ export default function CustomerDetailPage() {
             status: booking.decisionLabel ?? "Pending",
             tone: bookingTone(booking.decision ?? "pending"),
             title: booking.lotNumbers?.length ? booking.lotNumbers.map((number) => `#${number}`).join(", ") : booking.lotTypeLabel,
-            meta: [booking.propertyName, booking.createdAt].filter(Boolean).join(" · "),
+            meta: [
+              propertyShortName(booking.propertyId, booking.propertyName ?? ""),
+              booking.createdAt,
+            ]
+              .filter(Boolean)
+              .join(" · "),
           }))}
       />
 
@@ -392,10 +445,25 @@ export default function CustomerDetailPage() {
             label="Balance"
             value={formatCurrency(data.balanceDue)}
           />
-          <Meta
-            label="Yard"
-            value={yardLeases.map((yard) => yard.propertyName).filter(Boolean).join(" · ") || "—"}
-          />
+          <div className="min-w-0">
+            <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+              Yard
+            </dt>
+            <dd className="mt-1 space-y-2">
+              {yardLeases.length === 0 ? (
+                <span className="text-sm font-semibold text-[var(--ink)]">—</span>
+              ) : (
+                yardLeases.map((yard) => (
+                  <YardCell
+                    key={yard.propertyId}
+                    propertyId={yard.propertyId}
+                    yards={properties}
+                    showAddress
+                  />
+                ))
+              )}
+            </dd>
+          </div>
           <Meta label="Lot number(s)" value={lotSummary} />
           <Meta
             label="Contract"
@@ -666,7 +734,12 @@ export default function CustomerDetailPage() {
                 {yardLeases.map((yard) => (
                   <div key={yard.id} className="space-y-3">
                     <div className="flex items-center justify-between gap-3">
-                      <h4 className="font-semibold">{yard.propertyName}</h4>
+                      <YardCell
+                        propertyId={yard.propertyId}
+                        yards={properties}
+                        showAddress
+                        titleClassName="text-base"
+                      />
                       <Badge tone={yard.status === "active" ? "success" : "neutral"}>
                         {yard.status || data.leaseStatus}
                       </Badge>
@@ -717,6 +790,27 @@ export default function CustomerDetailPage() {
                   <Meta label="Security deposit" value={formatCurrency(data.securityDeposit)} />
                   <Meta label="Gate code" value={data.gateCode || "—"} />
                   <Meta label="ACH" value={data.achEnabled ? "Enabled" : "Not set up"} />
+                  <Meta
+                    label={text.admin.achAuthOnFile}
+                    value={
+                      data.achAuthOnFile
+                        ? `${data.achAuthSignedAt ?? "—"} (${data.achAuthSource ?? text.admin.achAuthFromSignup})`
+                        : text.admin.achAuthMissing
+                    }
+                  />
+                  {!data.achAuthOnFile ? (
+                    <div className="sm:col-span-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={achAuth.isPending}
+                        onClick={() => achAuth.mutate()}
+                      >
+                        {text.admin.achAuthMarkForm}
+                      </Button>
+                    </div>
+                  ) : null}
                   <Meta label="Portal last login" value={data.portalLastLogin ?? "Never"} />
                 </div>
                 <input
@@ -895,26 +989,51 @@ export default function CustomerDetailPage() {
               {data.invoices.length === 0 ? (
                 <p className="text-sm text-[var(--muted)]">No invoices.</p>
               ) : (
-                data.invoices.map((inv) => (
+                invoicePaging.slice.map((inv) => (
                   <div
                     key={inv.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] px-3 py-2.5"
+                    className="rounded-xl border border-[var(--border)] px-3 py-2.5"
                   >
-                    <div>
-                      <p className="text-sm font-medium">{inv.id}</p>
-                      <p className="text-xs text-[var(--muted)]">
-                        Due {inv.dueDate}
-                      </p>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-medium">{inv.number ?? inv.id}</p>
+                        <p className="text-xs text-[var(--muted)]">
+                          Issued {inv.issuedAt} · Due {inv.dueDate}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold">
+                          {formatCurrency(inv.balance ?? inv.amount)}
+                        </span>
+                        <Badge tone={invoiceTone[inv.status]}>{inv.status}</Badge>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">
-                        {formatCurrency(inv.balance ?? inv.amount)}
-                      </span>
-                      <Badge tone={invoiceTone[inv.status]}>{inv.status}</Badge>
-                    </div>
+                    {inv.lines && inv.lines.length > 0 ? (
+                      <ul className="mt-2 space-y-0.5 border-t border-[var(--border)] pt-2 text-xs text-[var(--muted)]">
+                        {inv.lines.map((line) => (
+                          <li key={line.id} className="flex justify-between gap-2">
+                            <span className="truncate">{line.description}</span>
+                            <span className="shrink-0 tabular-nums">
+                              {formatCurrency(line.amount)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                   </div>
                 ))
               )}
+              {invoicePaging.total > invoicePaging.pageSize ? (
+                <ListPagination
+                  className="border-0 px-0 pt-2"
+                  page={invoicePaging.page}
+                  totalPages={invoicePaging.totalPages}
+                  from={invoicePaging.from}
+                  to={invoicePaging.to}
+                  total={invoicePaging.total}
+                  onPage={invoicePaging.setPage}
+                />
+              ) : null}
             </CardBody>
           </Card>
         </StaggerItem>
@@ -953,7 +1072,7 @@ export default function CustomerDetailPage() {
               {data.payments.length === 0 ? (
                 <p className="text-sm text-[var(--muted)]">No payments yet.</p>
               ) : (
-                data.payments.map((p) => (
+                paymentPaging.slice.map((p) => (
                   <div
                     key={p.id}
                     className="rounded-xl bg-[var(--surface-muted)] px-3 py-2.5"
@@ -975,8 +1094,83 @@ export default function CustomerDetailPage() {
                   </div>
                 ))
               )}
+              {paymentPaging.total > paymentPaging.pageSize ? (
+                <ListPagination
+                  className="border-0 px-0 pt-2"
+                  page={paymentPaging.page}
+                  totalPages={paymentPaging.totalPages}
+                  from={paymentPaging.from}
+                  to={paymentPaging.to}
+                  total={paymentPaging.total}
+                  onPage={paymentPaging.setPage}
+                />
+              ) : null}
             </CardBody>
           </Card>
+
+          {(data.moveOuts?.length ||
+            data.emailLogs?.length ||
+            data.paymentApplications?.length) ? (
+            <Card>
+              <CardHeader>
+                <h2 className="font-semibold">{text.admin.carlHistory}</h2>
+              </CardHeader>
+              <CardBody className="space-y-4 text-sm">
+                {data.paymentApplications && data.paymentApplications.length > 0 ? (
+                  <div>
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                      {text.admin.paymentApplications}
+                    </p>
+                    <ul className="space-y-1">
+                      {data.paymentApplications.slice(0, 15).map((row) => (
+                        <li key={row.id} className="flex justify-between gap-2">
+                          <span className="text-[var(--muted)]">{row.createdAt}</span>
+                          <span>
+                            {formatCurrency(row.amount)} → invoice
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {data.moveOuts && data.moveOuts.length > 0 ? (
+                  <div>
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                      {text.admin.moveOuts}
+                    </p>
+                    <ul className="space-y-1">
+                      {data.moveOuts.map((row) => (
+                        <li key={row.id}>
+                          {row.moveOutDate} · lots {row.lotNumbers}
+                          {row.depositAction ? ` · ${row.depositAction}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+                {data.emailLogs && data.emailLogs.length > 0 ? (
+                  <div>
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                      {text.admin.emailsSent}
+                    </p>
+                    <ul className="space-y-1">
+                      {data.emailLogs.slice(0, 10).map((row) => (
+                        <li key={row.id}>
+                          <span className="font-medium text-[var(--ink)]">
+                            {row.subject}
+                          </span>
+                          <span className="text-[var(--muted)]">
+                            {" "}
+                            · {row.sentAt} → {row.sentTo}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </CardBody>
+            </Card>
+          ) : null}
         </StaggerItem>
       </Stagger>
     </PageTransition>

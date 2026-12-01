@@ -130,7 +130,10 @@ export function InventoryDrawLayout({ yard, actions, moving, onMove, onRemove, o
         category={category}
         onCategory={(next) => {
           setCategory(next);
-          if (next === "labels") setStamp(null);
+          if (next === "labels") {
+            setLabelId(null);
+            setStamp({ category: "labels", shape: "entrance", text: labelText });
+          }
         }}
         stamp={stamp}
         onStamp={setStamp}

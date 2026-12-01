@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { endpoints } from "@/lib/api";
 import { queryKeys } from "@/lib/prefetch";
 import { PageHeader } from "@/components/page-header";
@@ -11,8 +11,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency, formatPercent } from "@/lib/utils";
 import { text } from "@/constants/text";
 import { MiniTrend } from "@/components/mini-trend";
+import { Button } from "@/components/ui/button";
+import { YardNameBlock } from "@/components/yard-name-block";
 
 export default function PropertiesPage() {
+  const queryClient = useQueryClient();
   const { data, isPending } = useQuery({
     queryKey: queryKeys.dashboard("all"),
     queryFn: () => endpoints.dashboard(),
@@ -28,11 +31,41 @@ export default function PropertiesPage() {
         ? text.admin.quickBooksRealm
         : text.admin.quickBooksWait;
 
+  const qbConnect = useMutation({
+    mutationFn: async () => {
+      if (qb.data?.ready) {
+        const { authorizeUrl } = await endpoints.quickBooksConnect();
+        window.location.href = authorizeUrl;
+        return;
+      }
+      return endpoints.quickBooksDevConnect();
+    },
+    onSuccess: (data) => {
+      if (data && "connected" in data) {
+        void queryClient.invalidateQueries({ queryKey: ["quickbooks-status"] });
+      }
+    },
+  });
+
   return (
     <PageTransition>
       <PageHeader
         title="Properties"
         subtitle="Each yard’s occupancy, money, and available inventory."
+        action={
+          qb.data && !qb.data.connected ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={qbConnect.isPending}
+              onClick={() => qbConnect.mutate()}
+            >
+              {qb.data.ready
+                ? text.admin.quickBooksConnect
+                : text.admin.quickBooksDevConnect}
+            </Button>
+          ) : null
+        }
       />
       {isPending && !data ? (
         <div className="grid gap-4 md:grid-cols-2">
@@ -47,14 +80,21 @@ export default function PropertiesPage() {
               <Card glow>
                 <CardHeader>
                   <div>
-                    <h2 className="text-lg font-semibold">{property.name}</h2>
-                    <p className="text-sm text-[var(--muted)]">
-                      {property.address}
-                    </p>
+                    <YardNameBlock
+                      propertyId={property.id}
+                      name={property.name}
+                      fullName={property.fullName}
+                      address={property.address}
+                      showAddress
+                      titleClassName="text-lg"
+                    />
                     <p className="mt-1 text-xs text-[var(--muted)]">
                       {text.admin.quickBooks}: {qbLine}
-                      {qbCompany(property.name, qb.data?.companies)
-                        ? ` · ${text.admin.quickBooksCompany}: ${qbCompany(property.name, qb.data?.companies)}`
+                      {qb.data?.intuitAppName
+                        ? ` · ${text.admin.quickBooksIntuitApp}: ${qb.data.intuitAppName}`
+                        : ""}
+                      {qbCompany(property.name, property.fullName, qb.data?.companies)
+                        ? ` · ${text.admin.quickBooksCompany}: ${qbCompany(property.name, property.fullName, qb.data?.companies)}`
                         : ""}
                     </p>
                     {property.legalEntityName && (
@@ -155,10 +195,18 @@ export default function PropertiesPage() {
   );
 }
 
-function qbCompany(name: string, companies?: { yard: string; company: string }[]) {
+function qbCompany(
+  shortName: string,
+  fullName: string | undefined,
+  companies?: { yard: string; company: string }[],
+) {
   return (
     (companies ?? []).find(
-      (item) => item.yard === name || (item.yard.includes("925") && name.includes("925")),
+      (item) =>
+        item.yard === shortName ||
+        item.yard === fullName ||
+        item.company === fullName ||
+        (item.yard.includes("925") && (shortName.includes("925") || fullName?.includes("Phoenix") === true)),
     )?.company ?? ""
   );
 }

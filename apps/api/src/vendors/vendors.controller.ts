@@ -5,6 +5,10 @@ import { DataStoreService, type Vendor } from '../data/data-store.service.js';
 class SaveVendorDto {
   @IsString()
   @MinLength(1)
+  companyName!: string;
+
+  @IsString()
+  @MinLength(1)
   name!: string;
 
   @IsString()

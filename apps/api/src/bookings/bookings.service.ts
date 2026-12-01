@@ -15,7 +15,11 @@ import type {
   LotType,
 } from '../data/seed.js';
 import { LOT_TYPE_LABELS } from '../data/seed.js';
-import { sendBookingNote, sendPortalInviteEmail } from '../mail/send-portal-invite.js';
+import {
+  sendBookingNote,
+  sendPendingDigestEmail,
+  sendPortalInviteEmail,
+} from '../mail/send-portal-invite.js';
 import { mirrorLot } from '../yards/yard-store.js';
 
 @Injectable()
@@ -210,8 +214,30 @@ export class BookingsService {
       booking.decision = 'denied';
       booking.status = 'cancelled';
       booking.decidedAt = new Date().toISOString().slice(0, 10);
-      booking.decisionNotes =
-        body.notes ?? 'Denied. The customer is emailed.';
+      const paid =
+        (booking.wizardStep ?? 0) >= 4 &&
+        booking.paymentMethod &&
+        booking.paymentMethod !== 'pending';
+      if (paid) {
+        booking.paymentRefunded = true;
+        booking.refundNote = `Refund queued to ${booking.paymentMethod} (dev).`;
+        this.store.payments.unshift({
+          id: `pay-ref-${Date.now()}`,
+          customerId: booking.customerId ?? `guest-${booking.id}`,
+          amount: -(booking.monthlyRate ?? 0),
+          method: booking.paymentMethod === 'ach' ? 'ach' : 'card',
+          status: 'refunded',
+          paidAt: new Date().toISOString().slice(0, 10),
+          reference: `REFUND-${booking.id}`,
+        });
+      }
+      booking.decisionNotes = [
+        body.notes,
+        paid ? booking.refundNote : undefined,
+        'Denied. The customer is emailed.',
+      ]
+        .filter(Boolean)
+        .join(' · ');
       await this.emailDecision(booking, false);
       return {
         booking: this.enrich(booking),
@@ -383,6 +409,15 @@ export class BookingsService {
       if (giveGateCode && !existing.gateCode) {
         existing.gateCode = String(Math.floor(1000 + Math.random() * 9000));
       }
+      if (
+        booking.autoPullAgreed &&
+        !booking.autoPullWaived &&
+        !existing.achAuthOnFile
+      ) {
+        existing.achAuthOnFile = true;
+        existing.achAuthSignedAt = booking.createdAt;
+        existing.achAuthSource = 'signup';
+      }
     } else {
       this.store.customers.unshift({
         id: customerId,
@@ -413,6 +448,13 @@ export class BookingsService {
         notes: booking.autoPullWaived
           ? 'Approved from onboarding — autopull turned off by staff'
           : 'Approved from onboarding application',
+        achAuthOnFile: Boolean(booking.autoPullAgreed) && !booking.autoPullWaived,
+        achAuthSignedAt:
+          booking.autoPullAgreed && !booking.autoPullWaived
+            ? booking.createdAt
+            : undefined,
+        achAuthSource:
+          booking.autoPullAgreed && !booking.autoPullWaived ? 'signup' : undefined,
       });
     }
 
@@ -523,6 +565,41 @@ export class BookingsService {
       stepLabel: stepLabel(step),
       stepsComplete: Math.min(step, 4),
     };
+  }
+
+  /** One email per day listing every pending onboarding profile (David 28 Nov). */
+  async sendPendingDigest() {
+    const rows = this.store.bookings.filter((b) => {
+      const d = b.decision ?? this.inferDecision(b);
+      return d === 'pending' || d === 'conditional';
+    });
+    if (rows.length === 0) {
+      return { sent: false, count: 0, reason: 'none_pending' as const };
+    }
+    if (this.store.pendingDigestSentToday()) {
+      return { sent: false, count: rows.length, reason: 'already_today' as const };
+    }
+    const staff =
+      process.env.OPS_DIGEST_EMAIL?.trim() || 'david@paddockparking.com';
+  const appUrl = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const lines = rows.map(
+      (b) =>
+        `${b.customerName} · ${b.phone} · ${LOT_TYPE_LABELS[b.lotType]}${b.storageDescription ? ` · ${b.storageDescription}` : ''}`,
+    );
+    try {
+      await sendPendingDigestEmail({
+        to: staff,
+        count: rows.length,
+        lines,
+        bookingsUrl: `${appUrl}/bookings?filter=pending`,
+      });
+    } catch (err) {
+      console.info(
+        `[digest] pending onboarding (${rows.length}) — mail skipped: ${err instanceof Error ? err.message : err}`,
+      );
+    }
+    this.store.markPendingDigestSent();
+    return { sent: true, count: rows.length, reason: 'ok' as const };
   }
 
   private async emailDecision(booking: Booking, approved: boolean) {

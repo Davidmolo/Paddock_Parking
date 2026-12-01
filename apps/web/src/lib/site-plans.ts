@@ -1,11 +1,12 @@
 /**
  * Inventory site-plan maps (apps/web/public/yard-maps) — admin ops only.
- * Live yards (David): Paddock 16 / 325 / 6060. No Anthem or 51 yet.
+ * Four live yards; site-plan maps for Paddock 16, 325, and 6060 only.
  */
 
+import { liveCatalogEntries, type SitePlanSlug } from "@/lib/property-catalog";
 import { LIVE_PROPERTY_ORDER, type LivePropertyId } from "@/lib/yards";
 
-export type SitePlanSlug = "elwood" | "325" | "6060";
+export type { SitePlanSlug };
 
 export type SitePlanOption = {
   propertyId: LivePropertyId;
@@ -13,11 +14,15 @@ export type SitePlanOption = {
   label: string;
 };
 
-export const SITE_PLAN_OPTIONS: SitePlanOption[] = [
-  { propertyId: "prop-16", slug: "elwood", label: "Paddock 16" },
-  { propertyId: "prop-325", slug: "325", label: "Paddock 325" },
-  { propertyId: "prop-6060", slug: "6060", label: "Paddock 6060" },
-];
+export const SITE_PLAN_OPTIONS: SitePlanOption[] = liveCatalogEntries()
+  .filter((yard): yard is typeof yard & { sitePlanSlug: SitePlanSlug } =>
+    Boolean(yard.sitePlanSlug),
+  )
+  .map((yard) => ({
+    propertyId: yard.id as LivePropertyId,
+    slug: yard.sitePlanSlug,
+    label: yard.shortName,
+  }));
 
 export const PROPERTY_SITE_PLAN: Record<LivePropertyId, SitePlanSlug> =
   Object.fromEntries(
@@ -25,7 +30,7 @@ export const PROPERTY_SITE_PLAN: Record<LivePropertyId, SitePlanSlug> =
   ) as Record<LivePropertyId, SitePlanSlug>;
 
 export function sitePlanUrl(slug: SitePlanSlug): string {
-  return `/yard-maps/${slug}.html?ops=1&v=10`;
+  return `/yard-maps/${slug}.html?ops=1&v=12`;
 }
 
 export function sitePlanForProperty(

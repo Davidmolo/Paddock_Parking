@@ -1,6 +1,10 @@
 /** Phoenix Storage Yards domain — aligned to David’s ops needs (not Jazzmin clutter). */
 
 import { sitePlanLots } from "./site-plan-lots.js";
+import {
+  catalogToPropertyRow,
+  liveCatalogEntries,
+} from "./property-catalog.js";
 
 export type LotType =
   | "truck_trailer"
@@ -19,6 +23,7 @@ export type LotStatus =
 export type Property = {
   id: string;
   name: string;
+  fullName: string;
   address: string;
   city: string;
   /** Legal entity that must appear as additional insured on tenant COIs */
@@ -92,6 +97,10 @@ export type Customer = {
   usesElectricity?: boolean;
   usesWater?: boolean;
   utilityRate?: number;
+  /** ACH debit authorization on file (signup checkbox or signed form). */
+  achAuthOnFile?: boolean;
+  achAuthSignedAt?: string;
+  achAuthSource?: "signup" | "portal_form" | "staff";
 };
 
 /**
@@ -102,6 +111,8 @@ export type InvoiceCollectionMethod = "ach_debit" | "send_invoice";
 
 export type Invoice = {
   id: string;
+  /** Display number from QuickBooks or Carl */
+  number?: string;
   customerId: string;
   propertyId: string;
   amount: number;
@@ -121,10 +132,62 @@ export type Payment = {
   customerId: string;
   amount: number;
   method: "ach" | "card" | "check" | "cash";
-  status: "cleared" | "pending" | "failed";
+  status: "cleared" | "pending" | "failed" | "refunded";
   paidAt: string;
   reference?: string;
 };
+
+export type InvoiceLine = {
+  id: string;
+  invoiceId: string;
+  description: string;
+  itemType: string;
+  quantity: number;
+  rate: number;
+  amount: number;
+};
+
+export type PaymentApplication = {
+  id: string;
+  paymentId?: string;
+  invoiceId: string;
+  customerId: string;
+  amount: number;
+  createdAt: string;
+};
+
+export type CarlMoveOut = {
+  id: string;
+  customerId: string;
+  moveOutDate: string;
+  lotNumbers: string;
+  depositAction?: string;
+  createdAt: string;
+};
+
+export type CarlEmailLog = {
+  id: string;
+  customerId?: string;
+  customerName: string;
+  subject: string;
+  sentTo: string;
+  sentAt: string;
+  status: string;
+};
+
+export type CarlQbSyncLog = {
+  id: string;
+  propertyId: string;
+  syncType: string;
+  status: string;
+  summary: string;
+  startedAt: string;
+};
+
+export const paymentApplications: PaymentApplication[] = [];
+export const moveOuts: CarlMoveOut[] = [];
+export const emailLogs: CarlEmailLog[] = [];
+export const qbSyncLogs: CarlQbSyncLog[] = [];
 
 /** David / QB aging — outreach stage on each open balance */
 export type CollectionStage =
@@ -159,6 +222,11 @@ export type CollectionAccount = {
   emails: number;
   texts: number;
   calls: number;
+  /** QuickBooks invoice email tracking (local demo until live QB sync). */
+  invoiceDeliveries?: number;
+  invoiceOpens?: number;
+  invoiceViews?: number;
+  invoiceLastSent?: string;
 };
 
 /** David Book Now: parking by spot vs storage by acre */
@@ -228,6 +296,9 @@ export type Booking = {
   conditions?: BookingCondition[];
   decidedAt?: string;
   decisionNotes?: string;
+  /** Set when staff denies a paid web request (demo refund). */
+  paymentRefunded?: boolean;
+  refundNote?: string;
   referredBy?: string;
   /** Portal invite is separate from approval (FMS) */
   portalStatus?: BookingPortalStatus;
@@ -353,29 +424,9 @@ export const DEMO_USER: DemoUser = {
   role: "Owner",
 };
 
-export const properties: Property[] = [
-  {
-    id: "prop-16",
-    name: "Paddock 16",
-    address: "2005 E Elwood St",
-    city: "Phoenix, AZ 85040",
-    legalEntityName: "Paddock Parking 16 LLC",
-  },
-  {
-    id: "prop-325",
-    name: "Paddock 325",
-    address: "325 S 31st Ave",
-    city: "Phoenix, AZ 85009",
-    legalEntityName: "Paddock Parking 325 LLC",
-  },
-  {
-    id: "prop-6060",
-    name: "Paddock 6060",
-    address: "6060 W Washington St",
-    city: "Phoenix, AZ 85043",
-    legalEntityName: "Paddock Parking 6060 LLC",
-  },
-];
+export const properties: Property[] = liveCatalogEntries().map((row) =>
+  catalogToPropertyRow(row),
+);
 
 export const customers: Customer[] = [
   {
@@ -691,6 +742,36 @@ export const lots: Lot[] = [
     status: "occupied",
     customerId: "c-portal-demo",
   },
+  {
+    id: "e925-P-01",
+    propertyId: "elwood-925",
+    number: "P-01",
+    size: "12 ft × 40 ft",
+    lotType: "truck_trailer",
+    monthlyRate: 225,
+    status: "available",
+    vacantSince: "2026-06-01",
+  },
+  {
+    id: "e925-P-02",
+    propertyId: "elwood-925",
+    number: "P-02",
+    size: "12 ft × 40 ft",
+    lotType: "truck_trailer",
+    monthlyRate: 225,
+    status: "available",
+    vacantSince: "2026-06-15",
+  },
+  {
+    id: "e925-HA-01",
+    propertyId: "elwood-925",
+    number: "Half Acre 1",
+    size: "0.5 acre",
+    lotType: "acre",
+    monthlyRate: 3200,
+    status: "available",
+    vacantSince: "2026-05-01",
+  },
 ];
 
 export const invoices: Invoice[] = [
@@ -800,6 +881,8 @@ export const invoices: Invoice[] = [
   },
 ];
 
+export const invoiceLines: InvoiceLine[] = [];
+
 export const payments: Payment[] = [
   {
     id: "pay-demo",
@@ -850,10 +933,14 @@ export const collections: CollectionAccount[] = [
     invoiceCount: 2,
     queue: "promised",
     stage: "waiting_payment",
-    nextAction: "Promised Fri",
-    emails: 1,
+    nextAction: "Called Fri — promised pay by wire",
+    emails: 3,
     texts: 1,
     calls: 2,
+    invoiceDeliveries: 3,
+    invoiceOpens: 2,
+    invoiceViews: 5,
+    invoiceLastSent: "2026-11-12",
   },
   {
     id: "col2",
@@ -866,10 +953,14 @@ export const collections: CollectionAccount[] = [
     invoiceCount: 6,
     queue: "owner_call",
     stage: "waiting_payment",
-    nextAction: "—",
-    emails: 1,
+    nextAction: "Left VM — waiting callback",
+    emails: 5,
     texts: 0,
     calls: 1,
+    invoiceDeliveries: 5,
+    invoiceOpens: 1,
+    invoiceViews: 2,
+    invoiceLastSent: "2026-10-28",
   },
   {
     id: "col3",
@@ -1369,6 +1460,15 @@ export const propertyMetrics: Record<
     overdue: 2150,
     overdueInvoices: 7,
     revenueTrend: [56579, 62666, 7999, 84733, 82010, 83110],
+  },
+  "elwood-925": {
+    revenue30d: 18420,
+    projectedMonthly: 19200,
+    monthlyMortgage: 12000,
+    outstandingDue: 4100,
+    overdue: 890,
+    overdueInvoices: 3,
+    revenueTrend: [15200, 16800, 17100, 17900, 18420, 19200],
   },
 };
 

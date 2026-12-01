@@ -10,6 +10,8 @@ import {
   ScrollText,
   ShieldCheck,
   Wrench,
+  Settings,
+  Archive,
   type LucideIcon,
 } from "lucide-react";
 
@@ -33,7 +35,7 @@ export type NavGroup = {
  * FMS-like ops nav (David meeting):
  * Overview · Onboarding · Customers · Properties · Invoices (Invoices + Collections)
  * David: “side menu should have invoice and then underneath collections”
- * Invoices = billing / on-time. Collections = past-due QB aging.
+ * Financials → Invoice (all invoices) + Aging (past-due QB-style).
  */
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -63,13 +65,19 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: "Invoices",
+    label: "Financials",
     icon: FileText,
     expandable: true,
     items: [
-      { href: "/invoices", label: "Billing", icon: Receipt },
-      { href: "/collections", label: "Collections", icon: Wallet },
+      { href: "/invoices", label: "Invoice", icon: Receipt },
+      { href: "/collections", label: "Aging", icon: Wallet },
     ],
+  },
+  {
+    label: "Settings",
+    icon: Settings,
+    expandable: true,
+    items: [{ href: "/settings/archived", label: "Archived", icon: Archive }],
   },
 ];
 

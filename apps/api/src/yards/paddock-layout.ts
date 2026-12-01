@@ -1,3 +1,4 @@
+import { propertyShortName } from '../data/property-display.js';
 import type { Lot } from '../data/seed.js';
 import type { StoredMark, StoredSpace, StoredYard } from './yard-store.js';
 
@@ -5,9 +6,9 @@ import type { StoredMark, StoredSpace, StoredYard } from './yard-store.js';
 export const PADDOCK_EDITOR_IDS = ['prop-16', 'prop-325', 'prop-6060'] as const;
 
 const NAMES: Record<(typeof PADDOCK_EDITOR_IDS)[number], string> = {
-  'prop-16': 'Paddock 16',
-  'prop-325': 'Paddock 325',
-  'prop-6060': 'Paddock 6060',
+  'prop-16': propertyShortName('prop-16'),
+  'prop-325': propertyShortName('prop-325'),
+  'prop-6060': propertyShortName('prop-6060'),
 };
 
 const ACRE = '#57a5f5';
@@ -15,7 +16,7 @@ const HALF = '#54cbe0';
 const STALL = '#ffb84d';
 const LEASED = '#c4c9cf';
 
-type Person = { id: string; name: string };
+type Person = { id: string; name: string; phone?: string; leaseStart?: string; leaseEnd?: string };
 type Box = { number: string; x: number; y: number; w: number; h: number; use: string; color: string };
 type Plan = { unit: number; ox: number; oy: number; wide: number; tall: number; lots: Box[]; lanes: Box[]; gate: Box };
 
@@ -247,6 +248,9 @@ export function paintPaddockYard(yard: StoredYard, lots: Lot[], people: Person[]
         monthlyRate: lot.monthlyRate,
         customerId: lot.customerId ?? '',
         customerName: person?.name ?? '',
+        phone: person?.phone ?? '',
+        leaseStart: person?.leaseStart ?? '',
+        leaseEnd: person?.leaseEnd ?? '',
         availableOn: lot.availableOn ?? '',
         vacantSince: lot.vacantSince ?? '',
       };

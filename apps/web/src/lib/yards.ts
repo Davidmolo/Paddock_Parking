@@ -1,27 +1,20 @@
+import { livePropertyIds } from "@/lib/property-catalog";
+
 /**
- * Live Paddock yards (David): only these three today.
- * Names are address-based: Paddock 16 (Elwood), Paddock 325, Paddock 6060.
- * Anthem / Rio Vista and Paddock 51 are not live yet.
+ * Live yards come from property-catalog (live: true).
+ * Site-plan maps only where catalog has sitePlanSlug.
  */
 
-export const LIVE_PROPERTY_IDS = [
-  "prop-16",
-  "prop-325",
-  "prop-6060",
-] as const;
+export const LIVE_PROPERTY_ORDER = livePropertyIds();
 
-export type LivePropertyId = (typeof LIVE_PROPERTY_IDS)[number];
+export const LIVE_PROPERTY_IDS = LIVE_PROPERTY_ORDER;
 
-export const LIVE_PROPERTY_ORDER: LivePropertyId[] = [
-  "prop-16",
-  "prop-325",
-  "prop-6060",
-];
+export type LivePropertyId = string;
 
-export function isLivePropertyId(id: string): id is LivePropertyId {
-  return (LIVE_PROPERTY_IDS as readonly string[]).includes(id);
+export function isLivePropertyId(id: string) {
+  return LIVE_PROPERTY_ORDER.includes(id);
 }
 
 export function isBookablePropertyId(id: string) {
-  return isLivePropertyId(id) || id.startsWith("yard-");
+  return LIVE_PROPERTY_ORDER.includes(id) || id.startsWith("yard-");
 }

@@ -23,6 +23,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn, formatCurrency } from "@/lib/utils";
 import { yardTitle } from "@/components/lots/blank-yard";
+import { YardNameBlock } from "@/components/yard-name-block";
 import { blankLease, filledLease, type AddedYard } from "@/components/lots/types";
 import { text } from "@/constants/text";
 
@@ -230,8 +231,15 @@ function YardLeaseCard({ yard, onEdit }: { yard: AddedYard; onEdit: () => void }
               </Badge>
               {standing === "active" ? <Badge tone="neutral">on track</Badge> : null}
             </div>
-            <p className="mt-1 text-sm text-[var(--muted)]">
-              {yard.name}
+            <div className="mt-1 text-sm text-[var(--muted)]">
+              <YardNameBlock
+                propertyId={yard.id}
+                name={yard.name}
+                fullName={yard.fullName}
+                address={yard.address}
+                titleClassName="text-sm"
+                fullClassName="text-xs font-medium text-[var(--ink)]/85"
+              />
               {yard.leaseFile ? (
                 <>
                   {" · "}
@@ -240,9 +248,9 @@ function YardLeaseCard({ yard, onEdit }: { yard: AddedYard; onEdit: () => void }
                   </a>
                 </>
               ) : yard.leaseName ? (
-                ` · ${yard.leaseName}`
+                <span> · {yard.leaseName}</span>
               ) : null}
-            </p>
+            </div>
           </div>
           <div className="flex items-center gap-3">
             {lease?.baseRent ? (

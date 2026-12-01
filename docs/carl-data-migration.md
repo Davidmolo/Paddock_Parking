@@ -1,0 +1,58 @@
+# Old Carl admin → Phoenix admin data
+
+## What is “demo seed”?
+
+**Demo seed** is **built-in sample data** in `apps/api/src/data/seed.ts`. It ships with the repo so the app works on a fresh install **before** any export from old Carl:
+
+- Practice tenants (e.g. Golden Horn Transport) — ids `c1`–`c8`
+- One **portal demo** login: `demo.portal@paddockparking.com` / `Portal123`
+- Sample lots, invoices, and PDFs with fake names
+
+That is **not** your live Carl tenants. It is only for training and UI smoke tests.
+
+When you run the **Carl import**, real rows are written to `apps/api/data/runtime-state.json` (ids like `carl-c-4465` for Pulsar). The import scripts **replace** practice tenants and strip demo onboarding bookings. After import, the API shows **281 Carl customers + portal demo** (`c-portal-demo`), not Golden Horn / Chris Binder storylines.
+
+## How the API loads data
+
+| Source | What it is |
+|--------|------------|
+| `seed.ts` | Defaults baked into the codebase |
+| `runtime-state.json` | Live copy on disk (your imports + staff edits in dev) |
+
+On startup the API **merges** these. After a successful Carl import, **customers and lots** use Carl rows; **invoices / payments / aging** already preferred Carl when present.
+
+## One-time migration (accurate production-like data)
+
+1. **Stop the API** (so nothing overwrites `runtime-state.json` mid-import).
+
+2. Put Carl export CSVs in `apps/api/data/carl-export/`  
+   (`customers.csv`, `documents.csv`, `invoices.csv`, … — from David’s export process).
+
+3. Run imports (from repo root):
+
+   ```bash
+   node apps/api/scripts/import-carl-customers.mjs
+   node apps/api/scripts/import-carl-wiring.mjs
+   ```
+
+   The customers script also needs the browser scrape JSON paths configured at the top of that file (customer list + detail + document download URLs).
+
+4. **Verify**
+
+   - `apps/api/data/runtime-state.json` contains `carl-c-*` customers
+   - Files exist under `apps/api/uploads/carl/` (e.g. `carl/4465/DL_front.jpg` for Photo ID)
+   - Staff admin: `/customers` — search **Pulsar** → documents show real filenames and open correctly
+   - `/lots` — occupancy matches Carl yards
+
+5. **Start API** again. Do not delete `runtime-state.json` unless you intend to re-import.
+
+## Accuracy checklist (documents)
+
+- Photo ID should be the **real file name** (often `DL_front.jpg`), not `2 Photo ID.pdf`.
+- The Nov 30 browser scrape used `file input → closest('div') → first <a>` and duplicated lease URLs on Photo ID rows. Accurate hrefs come from **each inline row’s** `tr` / `.form-row` link (`build-carl-scrape-eval.mjs` + logged-in admin).
+- After a fresh admin scrape, run `node apps/api/scripts/rescrape-carl-documents.mjs <scrape-json> [...]` (API stopped). Dec 2026 scrape files: `cdp-response-Runtime.evaluate-2026-12-01T19-20-*-.json` under browser-logs.
+- If a link 404s, the file was not downloaded — re-scrape signed URLs from old admin or copy the file into `uploads/carl/<carl-id>/`.
+
+## Production
+
+Production should use the same **import once (or periodic sync)** pattern, then live QuickBooks OAuth when Nadia’s keys are set — not the demo practice tenants.

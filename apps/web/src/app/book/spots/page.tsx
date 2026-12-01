@@ -7,19 +7,16 @@ import { ArrowRight, ExternalLink, MapPin } from "lucide-react";
 import { BookChrome, BOOK_SHELL } from "@/components/book/book-chrome";
 import { endpoints, type Lot, type Property } from "@/lib/api";
 import { formatCurrency, cn } from "@/lib/utils";
+import { formatStreetCity } from "@/lib/property-display";
+import { YardNameBlock } from "@/components/yard-name-block";
+import { liveCatalogEntries } from "@/lib/property-catalog";
 import { LIVE_PROPERTY_ORDER, isBookablePropertyId } from "@/lib/yards";
 
-const LOCATION_META: Record<string, { tags: string[] }> = {
-  "prop-16": {
-    tags: ["Near I-10 & I-17", "Fenced & Secured", "Flexible Spaces"],
-  },
-  "prop-325": {
-    tags: ["Central Location", "Gated Access", "Lighting"],
-  },
-  "prop-6060": {
-    tags: ["8 min to I-10", "Heavy Industrial Zoning", "Video Surveillance"],
-  },
-};
+const LOCATION_META = Object.fromEntries(
+  liveCatalogEntries()
+    .filter((yard) => yard.bookTags?.length)
+    .map((yard) => [yard.id, { tags: yard.bookTags! }]),
+) as Record<string, { tags: string[] }>;
 
 /**
  * Public inventory buckets (David): counts only — no yard layout.
@@ -154,25 +151,24 @@ function LocationCard({
   const inventory = inventoryBuckets(lots);
   const waitlist = inventory.openTotal === 0;
   const badge = statusBadge(inventory.openTotal);
-  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${property.address} ${property.city}`)}`;
+  const streetCity = formatStreetCity(property.address, property.city);
+  const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(streetCity)}`;
 
   return (
     <article className="flex min-h-[360px] flex-col rounded-2xl border border-black/[0.04] bg-white p-6 shadow-[0_18px_48px_rgba(10,22,40,0.12)] sm:p-7">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-[1.35rem] font-bold leading-snug text-[#0b1846]">
-            {property.name}
-          </h2>
-          {property.address !== property.name ? (
-            <p className="mt-1.5 flex items-start gap-1.5 text-sm text-[#6b7280]">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                {property.address}
-                <br />
-                {property.city}
-              </span>
-            </p>
-          ) : null}
+          <YardNameBlock
+            propertyId={property.id}
+            name={property.name}
+            fullName={property.fullName}
+            address={property.address}
+            city={property.city}
+            showAddress
+            titleClassName="text-[1.35rem] font-bold leading-snug text-[#0b1846]"
+            fullClassName="text-sm font-medium text-[#334155]"
+            addressClassName="text-sm text-[#6b7280]"
+          />
         </div>
         <span
           className={cn(

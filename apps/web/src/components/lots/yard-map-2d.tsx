@@ -12,6 +12,8 @@ type TenantInfo = {
   name: string;
   monthlyRate: number;
   leaseStart?: string;
+  leaseEnd?: string;
+  phone?: string;
 };
 
 type Props = {
@@ -182,6 +184,9 @@ export function YardMap2D({
               {lotHoverDetail(hoverLot, {
                 tenantName: hoverTenant?.name,
                 rate: hoverTenant?.monthlyRate ?? hoverLot.monthlyRate,
+                phone: hoverTenant?.phone,
+                leaseStart: hoverTenant?.leaseStart,
+                leaseEnd: hoverTenant?.leaseEnd,
               })}
             </p>
             {hoverTenant ? (

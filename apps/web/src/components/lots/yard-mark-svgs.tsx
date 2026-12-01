@@ -6,7 +6,7 @@ const ROAD_EDGE = "#3d4046";
 const LANE = "#cfd5de";
 const LANE_EDGE = "#b9c0cb";
 
-function caption(mark: YardMark, x: number, y: number, events: "auto" | "none") {
+function caption(mark: YardMark, x: number, y: number, events: "auto" | "none", size = 14) {
   const words = mark.text?.trim();
   if (!words) return null;
   const [lx, ly] = iso(x, y, SURFACE + 8);
@@ -18,7 +18,7 @@ function caption(mark: YardMark, x: number, y: number, events: "auto" | "none") 
       dominantBaseline="central"
       pointerEvents={events}
       style={{
-        font: "700 14px Inter, sans-serif",
+        font: `700 ${size}px Inter, sans-serif`,
         fill: "#5a6069",
         letterSpacing: "0.6px",
         textTransform: "uppercase",
@@ -298,7 +298,7 @@ export function YardMarkGraphic({
     return (
       <g key={key} data-mark={mark.id} pointerEvents={hit}>
         {hit === "auto" ? <polygon points={chain(box, SURFACE)} fill="transparent" /> : null}
-        {caption(mark, cx, cy, hit)}
+        {caption(mark, cx, cy, hit, 22)}
       </g>
     );
   }

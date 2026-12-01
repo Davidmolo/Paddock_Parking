@@ -12,11 +12,13 @@ export default function LocationsPage() {
             Locations
           </p>
           <h1 className="mt-2 font-[family-name:var(--font-sora)] text-4xl font-semibold tracking-tight sm:text-5xl">
-            Three Phoenix yards
+            Four Phoenix yards
           </h1>
           <p className="mt-4 max-w-2xl text-white/70">
-            Paddock 16, Paddock 325, and Paddock 6060 — named by address. Browse
-            live inventory counts online (no yard layouts on the public site).
+            Paddock 16, Elwood 925 (Phoenix Storage Yards), Paddock 325, and
+            Paddock 6060 — one label everywhere staff and customers see a yard.
+            Browse live inventory counts online (no yard layouts on the public
+            site).
           </p>
           <Link
             href="/book/spots"
@@ -28,7 +30,7 @@ export default function LocationsPage() {
       </section>
 
       <section className="bg-white py-16">
-        <div className={`${BOOK_SHELL} grid gap-4 md:grid-cols-3`}>
+        <div className={`${BOOK_SHELL} grid gap-4 sm:grid-cols-2 lg:grid-cols-4`}>
           {LOCATIONS.map((loc) => (
             <article
               key={loc.name}
@@ -42,7 +44,8 @@ export default function LocationsPage() {
                   <h2 className="text-lg font-semibold text-[#0b1846]">
                     {loc.name}
                   </h2>
-                  <p className="mt-1 text-sm text-[#64748b]">{loc.address}</p>
+                  <p className="text-sm font-medium text-[#334155]">{loc.fullName}</p>
+                  <p className="mt-1 text-xs text-[#64748b]">{loc.address}</p>
                   <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-[#f39a2c]">
                     24/7 Access
                   </p>

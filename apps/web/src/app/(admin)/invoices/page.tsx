@@ -19,7 +19,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { usePagination } from "@/hooks/use-pagination";
 import { cn, formatCurrency } from "@/lib/utils";
+import { ListPagination } from "@/components/ui/list-pagination";
+import { YardCell } from "@/components/yard-name-block";
 
 type MethodFilter = InvoiceCollectionMethod | "all";
 type StatusFilter = Invoice["status"] | "all";
@@ -95,15 +98,17 @@ export default function InvoicesPage() {
     return list;
   }, [data, method, status]);
 
+  const paging = usePagination(rows);
+
   return (
     <PageTransition>
       <PageHeader
-        title="Billing"
-        subtitle="Scheduled / on-time charges — ACH debit first, send invoice when ACH is not authorized. Past due moves to Invoices → Collections."
+        title="Invoice"
+        subtitle="Scheduled / on-time charges — ACH debit first, send invoice when ACH is not authorized. Past due moves to Financials → Aging."
         action={
           <Link href="/collections" className="w-full sm:w-auto">
             <Button variant="secondary" className="w-full sm:w-auto">
-              Collections
+              Aging
               <ArrowRight className="h-4 w-4" />
             </Button>
           </Link>
@@ -214,18 +219,25 @@ export default function InvoicesPage() {
           ) : (
             <>
               <Stagger className="grid gap-3 lg:hidden">
-                {rows.map((invoice) => (
+                {paging.slice.map((invoice) => (
                   <StaggerItem key={invoice.id}>
                     <InvoiceMobileCard
                       invoice={invoice}
-                      yardName={
-                        properties.find((p) => p.id === invoice.propertyId)
-                          ?.name
-                      }
+                      yardId={invoice.propertyId}
+                      yards={properties}
                     />
                   </StaggerItem>
                 ))}
               </Stagger>
+              <ListPagination
+                className="mt-3 lg:hidden"
+                page={paging.page}
+                totalPages={paging.totalPages}
+                from={paging.from}
+                to={paging.to}
+                total={paging.total}
+                onPage={paging.setPage}
+              />
 
               <div className="hidden overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] lg:block">
                 <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7.5rem_6.5rem_6.5rem_5.5rem] gap-3 border-b border-[var(--border)] bg-[var(--surface-muted)] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
@@ -237,11 +249,7 @@ export default function InvoicesPage() {
                   <div className="text-right">Status</div>
                 </div>
                 <Stagger>
-                  {rows.map((invoice) => {
-                    const yard = properties.find(
-                      (p) => p.id === invoice.propertyId,
-                    );
-                    return (
+                  {paging.slice.map((invoice) => (
                       <StaggerItem key={invoice.id}>
                         <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7.5rem_6.5rem_6.5rem_5.5rem] items-center gap-3 border-b border-[var(--border)] px-5 py-3.5 last:border-b-0 transition hover:bg-[var(--surface-muted)]/50">
                           <div className="min-w-0">
@@ -249,12 +257,12 @@ export default function InvoicesPage() {
                               {invoice.customerName ?? "—"}
                             </p>
                             <p className="truncate text-xs text-[var(--muted)]">
-                              {invoice.id}
+                              {invoice.number ?? invoice.id}
                             </p>
                           </div>
-                          <p className="truncate text-sm text-[var(--ink)]">
-                            {yard?.name ?? "—"}
-                          </p>
+                          <div className="min-w-0 text-sm text-[var(--ink)]">
+                            <YardCell propertyId={invoice.propertyId} yards={properties} />
+                          </div>
                           <p className="text-sm text-[var(--muted)]">
                             {methodShort(invoice.collectionMethod)}
                           </p>
@@ -271,10 +279,18 @@ export default function InvoicesPage() {
                           </div>
                         </div>
                       </StaggerItem>
-                    );
-                  })}
+                  ))}
                 </Stagger>
               </div>
+              <ListPagination
+                className="hidden rounded-b-2xl border border-t-0 border-[var(--border)] bg-[var(--surface)] lg:flex"
+                page={paging.page}
+                totalPages={paging.totalPages}
+                from={paging.from}
+                to={paging.to}
+                total={paging.total}
+                onPage={paging.setPage}
+              />
             </>
           )}
         </>
@@ -333,10 +349,12 @@ function SummaryTile({
 
 function InvoiceMobileCard({
   invoice,
-  yardName,
+  yardId,
+  yards,
 }: {
   invoice: Invoice;
-  yardName?: string;
+  yardId?: string;
+  yards: { id: string; name: string; fullName?: string; address?: string; city?: string }[];
 }) {
   return (
     <Card interactive={false}>
@@ -346,9 +364,10 @@ function InvoiceMobileCard({
             <p className="truncate font-semibold">
               {invoice.customerName ?? invoice.id}
             </p>
-            <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
-              {yardName ?? "—"} · {invoice.id}
-            </p>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">{invoice.number ?? invoice.id}</p>
+            <div className="mt-1">
+              <YardCell propertyId={yardId} yards={yards} />
+            </div>
           </div>
           <Badge tone={statusTone[invoice.status]}>{invoice.status}</Badge>
         </div>

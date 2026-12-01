@@ -59,6 +59,7 @@ export type AuthUser = {
 export type Property = {
   id: string;
   name: string;
+  fullName?: string;
   address: string;
   city: string;
   legalEntityName?: string;
@@ -192,21 +193,63 @@ export type CustomerSummary = {
   lotNumbers: string[];
   hasAssignedLot: boolean;
   leaseStart?: string;
+  leaseEnd?: string;
   /** When added to the system */
   createdAt?: string;
   lotIds?: string[];
   usesElectricity?: boolean;
   usesWater?: boolean;
   utilityRate?: number;
+  achAuthOnFile?: boolean;
+  achAuthSignedAt?: string;
+  achAuthSource?: "signup" | "portal_form" | "staff";
 };
 
 export type Vendor = {
   id: string;
+  companyName: string;
   name: string;
   trade: string;
   phone: string;
   propertyId: string;
   job: string;
+};
+
+export type PaymentApplication = {
+  id: string;
+  paymentId?: string;
+  invoiceId: string;
+  customerId: string;
+  amount: number;
+  createdAt: string;
+};
+
+export type CarlMoveOut = {
+  id: string;
+  customerId: string;
+  moveOutDate: string;
+  lotNumbers: string;
+  depositAction?: string;
+  createdAt: string;
+};
+
+export type CarlEmailLog = {
+  id: string;
+  customerId?: string;
+  customerName: string;
+  subject: string;
+  sentTo: string;
+  sentAt: string;
+  status: string;
+};
+
+export type CarlQbSyncLog = {
+  id: string;
+  propertyId: string;
+  syncType: string;
+  status: string;
+  summary: string;
+  startedAt: string;
 };
 
 export type CustomerDetail = CustomerSummary & {
@@ -236,6 +279,10 @@ export type CustomerDetail = CustomerSummary & {
     paidAt: string;
     reference?: string;
   }[];
+  paymentApplications?: PaymentApplication[];
+  moveOuts?: CarlMoveOut[];
+  emailLogs?: CarlEmailLog[];
+  qbSyncLogs?: CarlQbSyncLog[];
   lease?: {
     id: string;
     direction: LeaseDirection;
@@ -274,8 +321,18 @@ export type CustomerDetail = CustomerSummary & {
 
 export type InvoiceCollectionMethod = "ach_debit" | "send_invoice";
 
+export type InvoiceLine = {
+  id: string;
+  description: string;
+  itemType: string;
+  quantity: number;
+  rate: number;
+  amount: number;
+};
+
 export type Invoice = {
   id: string;
+  number?: string;
   customerId: string;
   propertyId: string;
   amount: number;
@@ -287,6 +344,7 @@ export type Invoice = {
   achEnabled?: boolean;
   collectionMethod?: InvoiceCollectionMethod;
   collectionLabel?: string;
+  lines?: InvoiceLine[];
 };
 
 export type CollectionStage =
@@ -328,6 +386,10 @@ export type CollectionAccount = {
   emails: number;
   texts: number;
   calls: number;
+  invoiceDeliveries?: number;
+  invoiceOpens?: number;
+  invoiceViews?: number;
+  invoiceLastSent?: string;
 };
 
 export type CollectionsAgingSection = {
@@ -360,6 +422,7 @@ export type CollectionsData = {
 };
 
 export type DashboardProperty = {
+  fullName?: string;
   id: string;
   name: string;
   address: string;
@@ -463,6 +526,8 @@ export type Booking = {
   conditions?: BookingCondition[];
   decidedAt?: string;
   decisionNotes?: string;
+  paymentRefunded?: boolean;
+  refundNote?: string;
   referredBy?: string;
   portalStatus?: "not_invited" | "invited" | "active";
   portalReady?: boolean;
@@ -516,6 +581,15 @@ export const endpoints = {
       method: "PUT",
       body: JSON.stringify(yard),
     }),
+  yardsArchived: () => api<AddedYard[]>(`/yards?archived=only`),
+  yardsIncludingArchived: () => api<AddedYard[]>(`/yards?archived=include`),
+  restoreYard: (id: string) =>
+    api<{ ok: boolean; archived: boolean }>(`/yards/${id}/restore`, { method: "POST" }),
+  restoreYardSpace: (yardId: string, spaceId: string) =>
+    api<{ ok: boolean; archived: boolean }>(
+      `/yards/${yardId}/spaces/${spaceId}/restore`,
+      { method: "POST" },
+    ),
   archiveYard: (id: string) =>
     api<{ ok: boolean; archived: boolean }>(`/yards/${id}/archive`, { method: "POST" }),
   archiveYardSpace: (yardId: string, spaceId: string) =>
@@ -537,14 +611,23 @@ export const endpoints = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
-  customers: (params?: { propertyId?: string; q?: string }) => {
+  customers: (params?: {
+    propertyId?: string;
+    q?: string;
+    archive?: "only" | "all";
+  }) => {
     const qs = new URLSearchParams();
     if (params?.propertyId) qs.set("propertyId", params.propertyId);
     if (params?.q) qs.set("q", params.q);
+    if (params?.archive) qs.set("archive", params.archive);
     const q = qs.toString();
     return api<CustomerSummary[]>(`/customers${q ? `?${q}` : ""}`);
   },
   customer: (id: string) => api<CustomerDetail>(`/customers/${id}`),
+  archiveCustomer: (id: string) =>
+    api<CustomerSummary>(`/customers/${id}/archive`, { method: "POST" }),
+  restoreCustomer: (id: string) =>
+    api<CustomerSummary>(`/customers/${id}/restore`, { method: "POST" }),
   collections: (params?: { propertyId?: string; queue?: string }) => {
     const qs = new URLSearchParams();
     if (params?.propertyId) qs.set("propertyId", params.propertyId);
@@ -647,6 +730,10 @@ export const endpoints = {
     }),
   inviteBookingPortal: (id: string) =>
     api<Booking>(`/bookings/${id}/invite-portal`, { method: "POST" }),
+  sendPendingDigest: () =>
+    api<{ sent: boolean; count: number; reason: string }>("/bookings/pending-digest", {
+      method: "POST",
+    }),
   portalAccount: (email: string) =>
     api<{ state: "new" | "invited" | "active" }>("/portal/account", {
       method: "POST",
@@ -692,6 +779,11 @@ export const endpoints = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  portalAchAuth: (body: { email: string; agreed: boolean }) =>
+    api<PortalHome>("/portal/ach-auth", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   portalAddSpace: (body: {
     email: string;
     lotId: string;
@@ -699,6 +791,7 @@ export const endpoints = {
     chargeOnFile: boolean;
     agreed: boolean;
     lesseeName?: string;
+    prepaid: boolean;
   }) =>
     api<{ number: string; monthlyRate: number }>("/portal/add-space", {
       method: "POST",
@@ -730,8 +823,32 @@ export const endpoints = {
       ready: boolean;
       connected: boolean;
       message: string;
+      intuitAppName: string;
+      environment?: string;
+      redirectUri?: string;
+      connections?: { realmId: string; environment: string; connectedAt: string }[];
       companies: { yard: string; company: string }[];
     }>("/quickbooks/status"),
+  quickBooksConnect: () =>
+    api<{ authorizeUrl: string; redirectUri: string }>("/quickbooks/connect", {
+      method: "POST",
+    }),
+  quickBooksDevConnect: () =>
+    api<{
+      ready: boolean;
+      connected: boolean;
+      message: string;
+      intuitAppName: string;
+      companies: { yard: string; company: string }[];
+    }>("/quickbooks/dev-connect", { method: "POST" }),
+  markCustomerAchAuth: (
+    id: string,
+    body: { onFile?: boolean; source?: "signup" | "portal_form" | "staff" },
+  ) =>
+    api<CustomerDetail>(`/customers/${id}/ach-auth`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   patchCustomerBilling: (
     id: string,
     body: { autoPull?: boolean; payMethod?: "card" | "ach" },

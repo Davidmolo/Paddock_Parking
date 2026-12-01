@@ -33,6 +33,12 @@ export function agingBucket(daysOverdue: number): AgingBucketKey {
   return '60_plus';
 }
 
+function shiftDate(iso: string, deltaDays: number) {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
 @Injectable()
 export class CollectionsService {
   constructor(private readonly store: DataStoreService) {}
@@ -173,8 +179,19 @@ export class CollectionsService {
     const property = this.store.properties.find(
       (p) => p.id === account.propertyId,
     );
+    const invoiceDeliveries =
+      account.invoiceDeliveries ?? Math.max(account.emails, 1);
+    const invoiceOpens = account.invoiceOpens ?? Math.min(invoiceDeliveries, 1);
+    const invoiceViews =
+      account.invoiceViews ?? invoiceOpens + Math.max(account.calls, 0);
     return {
       ...account,
+      invoiceDeliveries,
+      invoiceOpens,
+      invoiceViews,
+      invoiceLastSent:
+        account.invoiceLastSent ??
+        shiftDate(new Date().toISOString().slice(0, 10), -account.daysOverdue),
       propertyName: property?.name ?? account.propertyId,
       agingBucket: agingBucket(account.daysOverdue),
       stageLabel: stageLabel(account.stage),

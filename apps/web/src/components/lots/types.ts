@@ -187,6 +187,9 @@ export type YardSpace = {
   vacantSince?: string;
   customerId?: string;
   customerName?: string;
+  phone?: string;
+  leaseStart?: string;
+  leaseEnd?: string;
   archived?: boolean;
   text?: string;
 };
@@ -194,6 +197,10 @@ export type YardSpace = {
 export type AddedYard = {
   id: string;
   name: string;
+  /** Street line — from address search or typed. */
+  address?: string;
+  city?: string;
+  fullName?: string;
   kind: YardKind;
   length: number;
   width: number;

@@ -364,10 +364,7 @@ export default function BookWizardPage() {
           // Plates optional — fill later or leave blank (David)
         }
       }
-      if (
-        form.productType === "storage_acre" &&
-        !form.storageDescription.trim()
-      ) {
+      if (!form.storageDescription.trim()) {
         setError("Tell us what you will be storing.");
         return false;
       }
@@ -920,8 +917,9 @@ export default function BookWizardPage() {
 
               {form.productType === "parking_spot" && (
                 <Field
-                  label="What will you be storing? (optional)"
-                  hint="This helps us assign the best spot for your needs"
+                  label="What will you be storing?"
+                  required
+                  hint="Required — e.g. trucks, trailers, containers, or outdoor storage."
                 >
                   <textarea
                     className={cn(inputClass, "h-20 py-2")}

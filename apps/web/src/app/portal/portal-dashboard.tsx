@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { PageTransition, Stagger, StaggerItem } from "@/components/ui/motion";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PortalAccount } from "./portal-account";
+import { PortalAchAuth } from "./portal-ach-auth";
 import { BookingRow, bookingTone } from "@/components/bookings/booking-row";
 import { usePortalEmail } from "./portal-email";
 import { PortalStat } from "./portal-stat";
@@ -82,6 +83,7 @@ export function PortalDashboard() {
             }))}
           />
           <PortalAccount home={data} />
+          {!data.achAuthOnFile ? <PortalAchAuth onFile={false} /> : null}
         </div>
       ) : null}
     </PageTransition>

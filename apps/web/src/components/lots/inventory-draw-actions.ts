@@ -12,13 +12,35 @@ export type StampPlacement = {
   valid: boolean;
 };
 
-function placedRects(yard: AddedYard) {
+type PlacedRect = {
+  x: number;
+  y: number;
+  length: number;
+  width: number;
+  kind: YardMark["category"] | "lot";
+};
+
+function placedRects(yard: AddedYard): PlacedRect[] {
   return [
-    ...spaceRectsForPlacement(yard),
+    ...spaceRectsForPlacement(yard).map((rect) => ({ ...rect, kind: "lot" as const })),
     ...(yard.marks ?? []).flatMap((mark) =>
-      markParts(mark).map((part) => ({ x: mark.x + part.dx, y: mark.y + part.dy, length: part.length, width: part.width, kind: mark.category })),
+      markParts(mark).map((part) => ({
+        x: mark.x + part.dx,
+        y: mark.y + part.dy,
+        length: part.length,
+        width: part.width,
+        kind: mark.category,
+      })),
     ),
   ];
+}
+
+/** David 28 Nov: roads overlay parcels — they do not consume acreage. */
+function stampBlockedBy(stamp: DrawStamp, peer: PlacedRect) {
+  if (stamp.category === "roads" && peer.kind === "lot") return false;
+  if (stamp.category === "acres" && peer.kind === "roads") return false;
+  if (stamp.category === "labels") return false;
+  return true;
 }
 
 function orientedSize(stamp: DrawStamp) {
@@ -49,6 +71,11 @@ export function placementForStamp(yard: AddedYard, stamp: DrawStamp, clickX: num
   if (size.length > box.wide + 0.5 || size.width > box.tall + 0.5) {
     return { x: 0, y: 0, length: size.length, width: size.width, valid: false };
   }
+  if (stamp.category === "labels") {
+    const x = Math.min(Math.max(0, clickX - size.length / 2), Math.max(0, box.wide - size.length));
+    const y = Math.min(Math.max(0, clickY - size.width / 2), Math.max(0, box.tall - size.width));
+    return { x, y, length: size.length, width: size.width, valid: true };
+  }
   const rect = resolveStampFeet(yard, stamp, clickX, clickY);
   const inBox =
     rect.x >= -0.01 &&
@@ -57,12 +84,15 @@ export function placementForStamp(yard: AddedYard, stamp: DrawStamp, clickX: num
     rect.y + rect.width <= box.tall + 0.01;
   if (!inBox || !spaceOnLand(yard, rect.length, rect.width, rect.x, rect.y)) return { ...rect, valid: false };
   const parts = markParts({ ...stamp, length: rect.length, width: rect.width });
-  const blocked =
-    stamp.category === "labels"
-      ? false
-      : parts.some((part) =>
-          placedRects(yard).some((item) => markHits({ x: rect.x + part.dx, y: rect.y + part.dy, length: part.length, width: part.width }, item)),
-        );
+  const blocked = parts.some((part) =>
+    placedRects(yard).some((item) => {
+      if (!stampBlockedBy(stamp, item)) return false;
+      return markHits(
+        { x: rect.x + part.dx, y: rect.y + part.dy, length: part.length, width: part.width },
+        item,
+      );
+    }),
+  );
   return { ...rect, valid: !blocked };
 }
 

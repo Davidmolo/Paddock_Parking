@@ -16,9 +16,13 @@ import { PageTransition, Stagger, StaggerItem } from "@/components/ui/motion";
 import { Card, CardBody } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn, formatCurrency } from "@/lib/utils";
 import { text } from "@/constants/text";
+import { usePagination } from "@/hooks/use-pagination";
+import { ListPagination } from "@/components/ui/list-pagination";
+import { YardCell } from "@/components/yard-name-block";
 
 const ISSUE_COI: CoiStatus[] = [
   "missing",
@@ -50,7 +54,7 @@ const PAYMENT_STATUS: Record<
 
 type PaymentFilter = "all" | CustomerSummary["paymentStatus"];
 type GapFilter = "all" | "has_gaps" | "coi" | "plates" | "lease" | "clear";
-type ActiveFilter = "all" | "active" | "inactive";
+type ListView = "active" | "archive";
 type LotFilter = "all" | "assigned" | "unassigned";
 type StartFilter = "all" | "30d" | "90d" | "6m" | "1y" | "older";
 type AddedFilter = "all" | "30d" | "90d" | "6m" | "older";
@@ -117,17 +121,22 @@ export default function CustomersPage() {
   const [q, setQ] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
   const [gapFilter, setGapFilter] = useState<GapFilter>("all");
-  const [activeFilter, setActiveFilter] = useState<ActiveFilter>("all");
+  const [listView, setListView] = useState<ListView>("active");
   const [lotFilter, setLotFilter] = useState<LotFilter>("all");
   const [startFilter, setStartFilter] = useState<StartFilter>("all");
   const [addedFilter, setAddedFilter] = useState<AddedFilter>("all");
 
   const { data, isPending } = useQuery({
-    queryKey: queryKeys.customers(propertyId, q),
+    queryKey: queryKeys.customers(
+      propertyId,
+      q,
+      listView === "archive" ? "archive" : "active",
+    ),
     queryFn: () =>
       endpoints.customers({
         propertyId: propertyParam(propertyId),
         q: q || undefined,
+        archive: listView === "archive" ? "only" : undefined,
       }),
   });
 
@@ -195,8 +204,6 @@ export default function CustomersPage() {
       if (gapFilter === "coi" && !kinds.includes("coi")) return false;
       if (gapFilter === "plates" && !kinds.includes("plates")) return false;
       if (gapFilter === "lease" && !kinds.includes("lease")) return false;
-      if (activeFilter === "active" && !customer.isActive) return false;
-      if (activeFilter === "inactive" && customer.isActive) return false;
       if (lotFilter === "assigned" && !customer.hasAssignedLot) return false;
       if (lotFilter === "unassigned" && customer.hasAssignedLot) return false;
       if (startFilter !== "all") {
@@ -222,17 +229,33 @@ export default function CustomersPage() {
     withGaps,
     paymentFilter,
     gapFilter,
-    activeFilter,
     lotFilter,
     startFilter,
     addedFilter,
   ]);
 
+  const paging = usePagination(filtered);
+
   return (
     <PageTransition>
       <PageHeader
         title="Customers"
-        subtitle="Newest first. Gaps replace COI — see COI, plates, and lease missing in one column."
+        subtitle={
+          listView === "archive"
+            ? "Inactive records from Carl — kept for history and future outreach."
+            : "Active tenants and accounts. Newest first."
+        }
+      />
+
+      <Segmented
+        className="mb-4 max-w-xs"
+        ariaLabel={text.admin.customersListAria}
+        value={listView}
+        onChange={(value) => setListView(value as ListView)}
+        options={[
+          { value: "active", label: text.admin.customersActive },
+          { value: "archive", label: text.admin.customersArchive },
+        ]}
       />
 
       <div className="mb-3 grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -286,17 +309,6 @@ export default function CustomersPage() {
         />
 
         <FilterSelect
-          label="Active"
-          value={activeFilter}
-          onChange={(v) => setActiveFilter(v as ActiveFilter)}
-          options={[
-            { value: "all", label: "All customers" },
-            { value: "active", label: "Active" },
-            { value: "inactive", label: "Inactive" },
-          ]}
-        />
-
-        <FilterSelect
           label="Lots"
           value={lotFilter}
           onChange={(v) => setLotFilter(v as LotFilter)}
@@ -335,17 +347,15 @@ export default function CustomersPage() {
       ) : (
         <>
           <p className="mb-2 shrink-0 text-[13px] text-[var(--muted)]">
-            Showing {filtered.length}
+            {text.admin.paginationRange(paging.from, paging.to, paging.total)}
             {data && filtered.length !== data.length
-              ? ` of ${data.length}`
-              : ""}{" "}
-            customers
+              ? ` (filtered from ${data.length})`
+              : ""}
           </p>
 
           <div className="min-w-0">
           <Stagger className="grid gap-3 lg:hidden">
-            {filtered.map(({ customer, gaps }) => {
-              const yard = properties.find((p) => p.id === customer.propertyId);
+            {paging.slice.map(({ customer, gaps }) => {
               return (
                 <StaggerItem key={customer.id}>
                   <Link href={`/customers/${customer.id}`}>
@@ -371,9 +381,7 @@ export default function CustomersPage() {
                             <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
                               Yard
                             </p>
-                            <p className="mt-0.5 font-medium">
-                              {yard?.name ?? "—"}
-                            </p>
+                            <YardCell propertyId={customer.propertyId} yards={properties} />
                           </div>
                           <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2">
                             <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
@@ -424,10 +432,7 @@ export default function CustomersPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(({ customer, gaps }) => {
-                  const yard = properties.find(
-                    (p) => p.id === customer.propertyId,
-                  );
+                {paging.slice.map(({ customer, gaps }) => {
                   const added =
                     customer.createdAt || customer.leaseStart || "—";
                   return (
@@ -454,7 +459,7 @@ export default function CustomersPage() {
                         </Link>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 align-middle">
-                        <p>{yard?.name ?? "—"}</p>
+                        <YardCell propertyId={customer.propertyId} yards={properties} />
                         <p className="truncate text-xs text-[var(--muted)]">
                           Lots: {customer.lotNumbers.join(", ") || "—"}
                         </p>
@@ -484,7 +489,24 @@ export default function CustomersPage() {
                 })}
               </tbody>
             </table>
+            <ListPagination
+              page={paging.page}
+              totalPages={paging.totalPages}
+              from={paging.from}
+              to={paging.to}
+              total={paging.total}
+              onPage={paging.setPage}
+            />
           </div>
+          <ListPagination
+            className="mt-3 lg:hidden"
+            page={paging.page}
+            totalPages={paging.totalPages}
+            from={paging.from}
+            to={paging.to}
+            total={paging.total}
+            onPage={paging.setPage}
+          />
           </div>
         </>
       )}

@@ -23,7 +23,11 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Segmented } from "@/components/ui/segmented";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { formatCurrency, cn } from "@/lib/utils";
+import { usePagination } from "@/hooks/use-pagination";
+import { ListPagination } from "@/components/ui/list-pagination";
+import { YardCell } from "@/components/yard-name-block";
+import { propertyShortName } from "@/lib/property-display";
+import { cn, formatCurrency } from "@/lib/utils";
 
 type Filter = BookingDecision | "all";
 
@@ -72,6 +76,7 @@ export default function BookingsPage() {
     monthlyRate: "",
     notes: "",
     referredBy: "",
+    storageDescription: "",
   });
 
   const { data, isPending } = useQuery({
@@ -123,8 +128,10 @@ export default function BookingsPage() {
   const counts = useMemo(() => {
     const rows = data ?? [];
     return {
-      pending: rows.filter((b) => (b.decision ?? "pending") === "pending")
-        .length,
+      pending: rows.filter((b) => {
+        const d = b.decision ?? "pending";
+        return d === "pending" || d === "conditional";
+      }).length,
       approved: rows.filter((b) => b.decision === "approved").length,
       conditional: rows.filter((b) => b.decision === "conditional").length,
       denied: rows.filter((b) => b.decision === "denied").length,
@@ -135,8 +142,16 @@ export default function BookingsPage() {
   const visible = useMemo(() => {
     const rows = data ?? [];
     if (filter === "all") return rows;
-    return rows.filter((b) => (b.decision ?? "pending") === filter);
+    if (filter === "pending") {
+      return rows.filter((b) => {
+        const d = b.decision ?? "pending";
+        return d === "pending" || d === "conditional";
+      });
+    }
+    return rows.filter((b) => b.decision === filter);
   }, [data, filter]);
+
+  const paging = usePagination(visible);
 
   function invalidateRelated() {
     void queryClient.invalidateQueries({ queryKey: ["bookings"] });
@@ -251,6 +266,7 @@ export default function BookingsPage() {
           : undefined,
         notes: assistForm.notes || "Onboarding Assist — staff started Steps 1–2",
         referredBy: assistForm.referredBy || undefined,
+        storageDescription: assistForm.storageDescription.trim(),
         wizardStep: 2,
         paymentMethod: "pending",
       }),
@@ -269,6 +285,7 @@ export default function BookingsPage() {
         monthlyRate: "",
         notes: "",
         referredBy: "",
+        storageDescription: "",
       });
     },
     onError: (err) => {
@@ -347,7 +364,7 @@ export default function BookingsPage() {
                 }
                 options={properties.map((property) => ({
                   value: property.id,
-                  label: property.name,
+                  label: propertyShortName(property.id, property.name),
                 }))}
               />
             </label>
@@ -385,6 +402,13 @@ export default function BookingsPage() {
               onChange={(v) => setAssistForm((f) => ({ ...f, phone: v }))}
             />
             <Field
+              label={text.admin.typeOfUse}
+              value={assistForm.storageDescription}
+              onChange={(v) =>
+                setAssistForm((f) => ({ ...f, storageDescription: v }))
+              }
+            />
+            <Field
               label="Referred by"
               value={assistForm.referredBy}
               onChange={(v) =>
@@ -413,7 +437,8 @@ export default function BookingsPage() {
               assistCreate.isPending ||
               !assistForm.customerName ||
               !assistForm.email ||
-              !assistForm.phone
+              !assistForm.phone ||
+              !assistForm.storageDescription.trim()
             }
             onClick={() => {
               setFormError("");
@@ -435,7 +460,6 @@ export default function BookingsPage() {
         options={[
           { value: "pending", label: "Pending", count: counts.pending },
           { value: "approved", label: "Approved", count: counts.approved },
-          { value: "conditional", label: "Conditional", count: counts.conditional },
           { value: "denied", label: "Denied", count: counts.denied },
           { value: "all", label: "All", count: counts.all },
         ]}
@@ -469,7 +493,7 @@ export default function BookingsPage() {
                       </td>
                     </tr>
                   )}
-                  {visible.map((b) => (
+                  {paging.slice.map((b) => (
                     <tr
                       key={b.id}
                       className={cn(
@@ -485,11 +509,16 @@ export default function BookingsPage() {
                           {b.customerName}
                         </p>
                         <p className="text-xs text-[var(--muted)]">
-                          {b.email}
+                          {b.phone} · {b.email}
                         </p>
+                        {b.storageDescription ? (
+                          <p className="mt-0.5 text-xs text-[var(--ink)]">
+                            {text.admin.typeOfUse}: {b.storageDescription}
+                          </p>
+                        ) : null}
                       </td>
-                      <td className="px-3 py-3 text-[var(--muted)]">
-                        {b.propertyName ?? "—"}
+                      <td className="px-3 py-3">
+                        <YardCell propertyId={b.propertyId} yards={properties} />
                       </td>
                       <td className="px-3 py-3">
                         <StageBar
@@ -509,6 +538,14 @@ export default function BookingsPage() {
                   ))}
                 </tbody>
               </table>
+              <ListPagination
+                page={paging.page}
+                totalPages={paging.totalPages}
+                from={paging.from}
+                to={paging.to}
+                total={paging.total}
+                onPage={paging.setPage}
+              />
             </div>
           </div>
 
@@ -527,6 +564,7 @@ export default function BookingsPage() {
               >
               <ProfileDetail
                 booking={profile}
+                yards={properties}
                 availableLots={availableLots}
                 lotId={lotId}
                 setLotId={setLotId}
@@ -561,6 +599,7 @@ export default function BookingsPage() {
 
 function ProfileDetail({
   booking,
+  yards,
   availableLots,
   lotId,
   setLotId,
@@ -578,6 +617,7 @@ function ProfileDetail({
   onClose,
 }: {
   booking: Booking;
+  yards: { id: string; name: string; fullName?: string; address?: string; city?: string }[];
   availableLots: {
     id: string;
     number: string;
@@ -599,6 +639,10 @@ function ProfileDetail({
   inviting: boolean;
   onClose: () => void;
 }) {
+  const [conditionalOpen, setConditionalOpen] = useState(false);
+  useEffect(() => {
+    setConditionalOpen(false);
+  }, [booking.id]);
   const pending = (booking.decision ?? "pending") === "pending";
   const approved =
     booking.decision === "approved" || booking.decision === "conditional";
@@ -614,12 +658,15 @@ function ProfileDetail({
           <h2 className="mt-0.5 truncate font-display text-lg font-semibold text-[var(--ink)]">
             {booking.customerName}
           </h2>
-          <p className="text-sm text-[var(--muted)]">
-            {booking.propertyName} · {booking.lotTypeLabel}
-            {booking.monthlyRate != null
-              ? ` · ${formatCurrency(booking.monthlyRate)}/mo`
-              : ""}
-          </p>
+          <div className="text-sm text-[var(--muted)]">
+            <YardCell propertyId={booking.propertyId} yards={yards} />
+            <span className="mt-0.5 block">
+              {booking.lotTypeLabel}
+              {booking.monthlyRate != null
+                ? ` · ${formatCurrency(booking.monthlyRate)}/mo`
+                : ""}
+            </span>
+          </div>
         </div>
         <button
           type="button"
@@ -634,6 +681,11 @@ function ProfileDetail({
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
         <div className="flex flex-wrap items-center gap-2">
           <DecisionPill decision={booking.decision ?? "pending"} />
+          {booking.paymentRefunded ? (
+            <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">
+              {text.admin.paymentRefunded}
+            </span>
+          ) : null}
           <span className="rounded bg-[var(--surface-muted)] px-2 py-0.5 text-xs capitalize text-[var(--muted)]">
             Portal {(booking.portalStatus ?? "not_invited").replace("_", " ")}
           </span>
@@ -647,6 +699,10 @@ function ProfileDetail({
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Meta label="Email" value={booking.email} />
           <Meta label="Phone" value={booking.phone} />
+          <Meta
+            label={text.admin.typeOfUse}
+            value={booking.storageDescription?.trim() || "—"}
+          />
           <Meta label="Submitted" value={booking.createdAt} />
           <Meta label="Referred by" value={booking.referredBy || "—"} />
           <Meta
@@ -727,39 +783,63 @@ function ProfileDetail({
               )}
             </label>
 
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
-                Conditions (conditional)
-              </p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {CONDITIONS.map((c) => (
+            {conditionalOpen ? (
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
+                  Conditions (conditional only)
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {CONDITIONS.map((c) => (
+                    <button
+                      key={c.key}
+                      type="button"
+                      onClick={() => toggleCondition(c.key)}
+                      className={cn(
+                        "rounded border px-2 py-1 text-xs font-medium",
+                        conditions.includes(c.key)
+                          ? "border-[var(--ink)] bg-[var(--ink)] text-white"
+                          : "border-[var(--border)] text-[var(--muted)]",
+                      )}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
+                Call notes
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    [text.admin.callNoteCalled, text.admin.callNoteCalled],
+                    [text.admin.callNoteNoAnswer, text.admin.callNoteNoAnswer],
+                    [text.admin.callNoteWaiting, text.admin.callNoteWaiting],
+                  ] as const
+                ).map(([label]) => (
                   <button
-                    key={c.key}
+                    key={label}
                     type="button"
-                    onClick={() => toggleCondition(c.key)}
-                    className={cn(
-                      "rounded border px-2 py-1 text-xs font-medium",
-                      conditions.includes(c.key)
-                        ? "border-[var(--ink)] bg-[var(--ink)] text-white"
-                        : "border-[var(--border)] text-[var(--muted)]",
-                    )}
+                    className="rounded border border-[var(--border)] px-2 py-1 text-xs font-medium text-[var(--muted)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                    onClick={() =>
+                      setDecisionNotes(
+                        [decisionNotes, label].filter(Boolean).join(" · "),
+                      )
+                    }
                   >
-                    {c.label}
+                    {label}
                   </button>
                 ))}
               </div>
-            </div>
-
-            <label className="block space-y-1.5">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
-                Decision notes
-              </span>
               <Input
                 value={decisionNotes}
                 onChange={(e) => setDecisionNotes(e.target.value)}
-                placeholder="Optional"
+                placeholder="Called, no answer, approved after verify…"
               />
-            </label>
+            </div>
 
             {formError && (
               <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
@@ -787,9 +867,15 @@ function ProfileDetail({
               <Button
                 variant="secondary"
                 disabled={deciding || !lotId}
-                onClick={() => onDecide("conditional", giveGateCode)}
+                onClick={() => {
+                  if (!conditionalOpen) {
+                    setConditionalOpen(true);
+                    return;
+                  }
+                  onDecide("conditional", giveGateCode);
+                }}
               >
-                Conditionally approve
+                {conditionalOpen ? "Confirm conditional approve" : "Conditionally approve"}
               </Button>
               <Button
                 variant="danger"
