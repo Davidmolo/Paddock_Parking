@@ -199,7 +199,7 @@ export function quickBooksSyncCronExpression() {
   return (process.env.QUICKBOOKS_SYNC_CRON || DEFAULT_QB_SYNC_CRON).trim();
 }
 
-/** Interval ms for setInterval — `*/N` minutes or `0 */N` hours. */
+/** Interval ms for setInterval (minute or hour step in QUICKBOOKS_SYNC_CRON). */
 export function parseQuickBooksSyncCron() {
   const parts = quickBooksSyncCronExpression().split(/\s+/);
   if (parts.length !== 5) return null;
