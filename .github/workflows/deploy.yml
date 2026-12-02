@@ -173,8 +173,15 @@ jobs:
           fi
           pnpm run db:verify-carl
           pm2 restart paddock-pms-api --update-env
-          sleep 3
-          curl -fsS http://127.0.0.1:4040/health
+          ok=0
+          for _ in $(seq 1 25); do
+            if curl -fsS http://127.0.0.1:4040/health; then
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          [[ "$ok" -eq 1 ]] || exit 1
           echo
           curl -fsS -o /dev/null -w "web:%{http_code}\n" http://127.0.0.1:3040/ || true
           pm2 list | grep paddock || true
