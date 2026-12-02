@@ -114,9 +114,16 @@ function mergeCarlBilling<T extends { id: string; customerId?: string }>(
 
 const PRACTICE_BOOKING_IDS = new Set(['bk1', 'bk2', 'bk3', 'bk-demo']);
 
-function carlCustomersInExport(savedCustomers: unknown) {
+export function carlCustomersInExport(savedCustomers: unknown) {
   return asRows<Customer>(savedCustomers).some((row) =>
     String(row.id).startsWith('carl-c-'),
+  );
+}
+
+export function runtimeStateFilePath() {
+  return (
+    process.env.PADDOCK_STATE_FILE ??
+    join(process.cwd(), 'data', 'runtime-state.json')
   );
 }
 

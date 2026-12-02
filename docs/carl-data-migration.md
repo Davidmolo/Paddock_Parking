@@ -53,6 +53,25 @@ On startup the API **merges** these. After a successful Carl import, **customers
 - After a fresh admin scrape, run `node apps/api/scripts/rescrape-carl-documents.mjs <scrape-json> [...]` (API stopped). Dec 2026 scrape files: `cdp-response-Runtime.evaluate-2026-12-01T19-20-*-.json` under browser-logs.
 - If a link 404s, the file was not downloaded — re-scrape signed URLs from old admin or copy the file into `uploads/carl/<carl-id>/`.
 
-## Production
+## Production (Mongo `storage_pms`)
 
-Production should use the same **import once (or periodic sync)** pattern, then live QuickBooks OAuth when Nadia’s keys are set — not the demo practice tenants.
+The live API reads **customers, lots, invoices, leases, payments, collections, bookings, certificates**, and **staff_user / ops_meta** from MongoDB collections, not from `runtime-state.json` on every request. Treat `runtime-state.json` as the **authoritative snapshot** for one-time or disaster restore.
+
+1. After local Carl import, push entities into Atlas:
+
+   ```bash
+   pnpm --filter @paddockparking/api run db:migrate-entities
+   pnpm --filter @paddockparking/api run db:verify-carl
+   ```
+
+2. Copy files + snapshot to EC2 (SSH key required):
+
+   ```powershell
+   .\deploy\sync-full-data-prod.ps1
+   ```
+
+   That script uploads `runtime-state.json` and `uploads/carl/`, runs migrate on the server, and checks for **≥200 `carl-c-*` customers** in Mongo.
+
+3. If Mongo was empty on first deploy, the API may have written **demo seed** only. On next boot, if `data/runtime-state.json` on the server contains Carl rows, the API **re-imports** them into Mongo automatically.
+
+Each GitHub deploy runs `db:verify-carl` so production cannot stay on demo-only data silently.

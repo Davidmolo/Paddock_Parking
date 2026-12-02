@@ -1,8 +1,14 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Connection, Model } from 'mongoose';
 import { DEMO_USER } from '../../data/seed.js';
 import type { RuntimeState } from '../../data/runtime-state.types.js';
+import {
+  carlCustomersInExport,
+  mergePersistedRuntime,
+  runtimeStateFilePath,
+} from '../../data/runtime-state-load.js';
 import { assertPmsDatabaseOnly } from '../db-uri.js';
 import {
   APP_RUNTIME_KEY,
@@ -75,14 +81,49 @@ export class EntityPersistenceService implements RuntimePersistence {
     if (!this.enabled) return null;
 
     if (await this.entitiesPopulated()) {
-      return this.loadFromCollections();
+      const fromCollections = await this.loadFromCollections();
+      if (!carlCustomersInExport(fromCollections.customers)) {
+        const restored = await this.restoreCarlFromRuntimeFile();
+        if (restored) return restored;
+      }
+      return fromCollections;
     }
+
+    const fromFile = await this.restoreCarlFromRuntimeFile();
+    if (fromFile) return fromFile;
 
     const legacy = await this.loadLegacyBlob();
     if (!legacy) return null;
 
     await this.save(legacy);
     return legacy;
+  }
+
+  private async restoreCarlFromRuntimeFile(): Promise<RuntimeState | null> {
+    const file = runtimeStateFilePath();
+    if (!existsSync(file)) return null;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      return null;
+    }
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      (parsed as { version?: unknown }).version !== 1
+    ) {
+      return null;
+    }
+    if (!carlCustomersInExport((parsed as Partial<RuntimeState>).customers)) {
+      return null;
+    }
+    const state = mergePersistedRuntime(parsed as Partial<RuntimeState>);
+    console.warn(
+      '[pms] Carl data restored into storage_pms from runtime-state.json',
+    );
+    await this.save(state);
+    return state;
   }
 
   async save(state: RuntimeState): Promise<void> {

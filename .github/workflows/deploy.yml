@@ -165,13 +165,16 @@ jobs:
           health=$(curl -fsS http://127.0.0.1:4040/health)
           echo "$health"
           echo "$health" | grep -q storage_pms_entities || exit 1
-          if [[ -f "$APP/apps/api/data/runtime-state.json" ]]; then
-            cd "$APP/apps/api"
-            pnpm run db:migrate-entities || true
-            pm2 restart paddock-pms-api --update-env
-            sleep 3
-            curl -fsS http://127.0.0.1:4040/health
+          cd "$APP/apps/api"
+          if [[ -f data/runtime-state.json ]]; then
+            pnpm run db:migrate-entities
+          else
+            echo "No data/runtime-state.json on server — Carl restore uses Mongo only (or run deploy/sync-full-data-prod.ps1)."
           fi
+          pnpm run db:verify-carl
+          pm2 restart paddock-pms-api --update-env
+          sleep 3
+          curl -fsS http://127.0.0.1:4040/health
           echo
           curl -fsS -o /dev/null -w "web:%{http_code}\n" http://127.0.0.1:3040/ || true
           pm2 list | grep paddock || true

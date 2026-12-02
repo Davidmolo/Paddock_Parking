@@ -27,7 +27,8 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "db:migrate-runtime": "node scripts/migrate-runtime-to-mongo.mjs",
-    "db:migrate-entities": "node scripts/migrate-blob-to-entities.mjs"
+    "db:migrate-entities": "node scripts/migrate-blob-to-entities.mjs",
+    "db:verify-carl": "node scripts/db-verify-carl.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
