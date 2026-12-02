@@ -86,15 +86,15 @@ jobs:
           USER: ${{ secrets.PADDOCK_PMS_USER }}
         run: |
           RSYNC_SSH="ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
-          cat > /tmp/paddock-api.env <<EOF
-          DB_URI=${{ secrets.PADDOCK_DB_URI }}
-          JWT_SECRET=${{ secrets.PADDOCK_JWT_SECRET }}
-          CORS_ORIGIN=https://pms.phoenixstorageyards.com,https://www.phoenixstorageyards.com
-          APP_URL=https://www.phoenixstorageyards.com
-          STAFF_WEB_URL=https://pms.phoenixstorageyards.com
-          PORT=4040
-          NODE_ENV=production
-          EOF
+          {
+            echo "DB_URI=${{ secrets.PADDOCK_DB_URI }}"
+            echo "JWT_SECRET=${{ secrets.PADDOCK_JWT_SECRET }}"
+            echo "CORS_ORIGIN=https://pms.phoenixstorageyards.com,https://www.phoenixstorageyards.com"
+            echo "APP_URL=https://www.phoenixstorageyards.com"
+            echo "STAFF_WEB_URL=https://pms.phoenixstorageyards.com"
+            echo "PORT=4040"
+            echo "NODE_ENV=production"
+          } > /tmp/paddock-api.env
           scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 \
             /tmp/paddock-api.env "${USER}@${HOST}:/tmp/paddock-api.env"
           ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "${USER}@${HOST}" bash -s <<'REMOTE'
@@ -149,6 +149,16 @@ jobs:
             sleep 2
           done
           [[ "$ok" -eq 1 ]] || exit 1
+          health=$(curl -fsS http://127.0.0.1:4040/health)
+          echo "$health"
+          echo "$health" | grep -q storage_pms_entities || exit 1
+          if [[ -f "$APP/apps/api/data/runtime-state.json" ]]; then
+            cd "$APP/apps/api"
+            pnpm run db:migrate-entities || true
+            pm2 restart paddock-pms-api --update-env
+            sleep 3
+            curl -fsS http://127.0.0.1:4040/health
+          fi
           echo
           curl -fsS -o /dev/null -w "web:%{http_code}\n" http://127.0.0.1:3040/ || true
           pm2 list | grep paddock || true
