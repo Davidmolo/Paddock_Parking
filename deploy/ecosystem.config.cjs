@@ -16,6 +16,8 @@ module.exports = {
         NODE_ENV: "production",
         PORT: "4040",
         APP_URL: "https://www.phoenixstorageyards.com",
+        STAFF_WEB_URL: "https://pms.phoenixstorageyards.com",
+        CORS_ORIGIN: "https://pms.phoenixstorageyards.com",
       },
       max_memory_restart: "400M",
       time: true,

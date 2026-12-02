@@ -41,10 +41,7 @@ export class QuickBooksService {
     const ready = this.keysReady();
     const connections = this.store.quickBooksConnections();
     const devConnected = this.store.quickBooksDevConnected();
-    const connected =
-      connections.length > 0 ||
-      devConnected ||
-      (ready && Boolean(process.env.QUICKBOOKS_REALM_ID?.trim()));
+    const connected = connections.length > 0;
     const syncCron = process.env.QUICKBOOKS_SYNC_CRON || '*/5 * * * *';
     const autoSyncEnabled =
       String(process.env.QUICKBOOKS_SYNC_ENABLED ?? 'true').toLowerCase() !==
@@ -82,13 +79,11 @@ export class QuickBooksService {
       })),
       message: connections.length
         ? `QuickBooks connected (${connections.length} compan${connections.length === 1 ? 'y' : 'ies'}).`
-        : connected
-          ? 'QuickBooks is connected for dev sync.'
-          : ready
-            ? 'Click Connect to sign in with Intuit (sandbox).'
-            : devConnected
-              ? 'QuickBooks connected for local dev sync.'
-              : 'Waiting on dev keys from Nadia.',
+        : ready
+          ? 'Click Connect on each yard below to sign in with Intuit.'
+          : devConnected
+            ? 'Local dev mode is on (no live QuickBooks). Add Intuit keys on the server.'
+            : 'QuickBooks is not configured on this server yet.',
     };
   }
 
@@ -146,6 +141,11 @@ export class QuickBooksService {
   }
 
   devConnect() {
+    if (process.env.NODE_ENV === 'production') {
+      throw new BadRequestException(
+        'Dev QuickBooks connect is disabled in production. Use Connect on each yard.',
+      );
+    }
     this.store.setQuickBooksDevConnected(true);
     return this.status();
   }

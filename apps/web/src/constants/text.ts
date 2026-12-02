@@ -277,7 +277,7 @@ export const text = {
     paginationPage: (page: number, totalPages: number) => `Page ${page} of ${totalPages}`,
     paginationPrev: "Previous",
     paginationNext: "Next",
-    quickBooksDevConnect: "Connect locally (dev)",
+    quickBooksDevConnect: "Mark connected (dev only, no QuickBooks)",
     quickBooksConnect: "Connect QuickBooks",
     newRequests: "New requests",
     noNewRequests: "No new requests.",
@@ -364,6 +364,9 @@ export const text = {
     quickBooksConnectionsEmpty: "No companies connected yet.",
     quickBooksConnectPerYard: "Use Connect on each yard in the table below.",
     quickBooksConnectYard: "Connect",
+    quickBooksReconnectYard: "Reconnect",
+    quickBooksKeysMissingHint:
+      "Connect buttons need Intuit keys on the server (apps/api/.env). Set QUICKBOOKS_CLIENT_ID and QUICKBOOKS_CLIENT_SECRET, then reload the API.",
     quickBooksConnectOpening: "Opening Intuit…",
     quickBooksColAction: "Action",
     quickBooksYardUnassigned: "Unassigned",

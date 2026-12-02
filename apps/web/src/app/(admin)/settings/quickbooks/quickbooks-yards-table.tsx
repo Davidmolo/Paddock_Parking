@@ -62,6 +62,11 @@ export const QuickBooksYardsTable = memo(function QuickBooksYardsTable({
           </tbody>
         </table>
       </div>
+      {!ready ? (
+        <p className="mt-2 text-sm text-[var(--danger)]">
+          {text.admin.quickBooksKeysMissingHint}
+        </p>
+      ) : null}
       <p className="mt-2 text-xs text-[var(--muted)]">
         {text.admin.quickBooksYardsHint}
       </p>

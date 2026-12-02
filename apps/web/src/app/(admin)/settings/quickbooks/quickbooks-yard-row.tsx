@@ -34,23 +34,27 @@ export const QuickBooksYardRow = memo(function QuickBooksYardRow({
         </Badge>
       </td>
       <td className="px-4 py-3 text-right">
-        {linked ? (
-          <span className="text-xs text-[var(--muted)]">{linked.connectedAt}</span>
-        ) : ready ? (
+        <div className="flex flex-col items-end gap-1">
+          {linked ? (
+            <span className="text-xs text-[var(--muted)]">
+              {linked.connectedAt}
+            </span>
+          ) : null}
           <Button
             size="sm"
             variant="secondary"
-            disabled={connecting}
+            disabled={connecting || !ready}
+            title={!ready ? text.admin.quickBooksKeysMissingHint : undefined}
             onClick={() => onConnect(row.propertyId)}
           >
             <Link2 className="mr-1.5 h-3.5 w-3.5" />
             {connecting
               ? text.admin.quickBooksConnectOpening
-              : text.admin.quickBooksConnectYard}
+              : linked
+                ? text.admin.quickBooksReconnectYard
+                : text.admin.quickBooksConnectYard}
           </Button>
-        ) : (
-          "—"
-        )}
+        </div>
       </td>
     </tr>
   );

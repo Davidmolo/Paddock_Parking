@@ -63,19 +63,16 @@ export const QuickBooksPanel = memo(function QuickBooksPanel() {
   const connectedCount = connectionByProperty.size;
   const ready = Boolean(qb.data?.ready);
 
-  const startYardConnect = useCallback(
-    async (propertyId: string) => {
-      if (!ready) return;
-      setConnectingPropertyId(propertyId);
-      try {
-        const { authorizeUrl } = await endpoints.quickBooksConnect(propertyId);
-        window.location.assign(authorizeUrl);
-      } catch {
-        setConnectingPropertyId(null);
-      }
-    },
-    [ready],
-  );
+  const startYardConnect = useCallback(async (propertyId: string) => {
+    if (!ready) return;
+    setConnectingPropertyId(propertyId);
+    try {
+      const { authorizeUrl } = await endpoints.quickBooksConnect(propertyId);
+      window.location.assign(authorizeUrl);
+    } catch {
+      setConnectingPropertyId(null);
+    }
+  }, [ready]);
 
   const startDevConnect = useCallback(() => {
     devConnect.mutate();

@@ -50,13 +50,15 @@ export const QuickBooksHeaderCard = memo(function QuickBooksHeaderCard({
           <p className="text-sm text-[var(--muted)]">
             {text.admin.quickBooksConnectPerYard}
           </p>
-        ) : (
+        ) : process.env.NODE_ENV === "development" ? (
           <Button size="sm" disabled={devConnecting} onClick={onDevConnect}>
             <Link2 className="mr-2 h-4 w-4" />
             {devConnecting
               ? text.admin.quickBooksConnectOpening
               : text.admin.quickBooksDevConnect}
           </Button>
+        ) : (
+          <p className="text-sm text-[var(--muted)]">{text.admin.quickBooksWait}</p>
         )}
       </CardBody>
     </Card>

@@ -428,6 +428,7 @@ function readState(): { state: RuntimeState; write: boolean } {
             companyName: vendor.companyName?.trim() || '',
           }))
         : [PEDRO],
+      opsMeta: saved.opsMeta ?? {},
     },
   };
 }
