@@ -37,10 +37,13 @@ export class QuickBooksService {
   }
 
   private landById() {
-    return new Map(this.store.properties.map((p) => [p.id, p]));
+    return new Map(
+      this.store.catalogAndCustomProperties().map((p) => [p.id, p]),
+    );
   }
 
   status() {
+    this.store.dedupeQuickBooksConnections();
     const ready = this.keysReady();
     const connections = this.store.quickBooksConnections();
     const devConnected = this.store.quickBooksDevConnected();
@@ -53,8 +56,11 @@ export class QuickBooksService {
       .map((c) => c.lastSyncSummary)
       .filter(Boolean)
       .slice(-1)[0];
-    const yards = quickBooksYardsFromLands(this.store.properties);
+    const catalogLands = this.store.catalogAndCustomProperties();
+    const yards = quickBooksYardsFromLands(catalogLands);
     const lands = this.landById();
+    const assigned = connections.filter((c) => c.propertyId?.trim());
+    const unassigned = connections.filter((c) => !c.propertyId?.trim());
     return {
       ready,
       connected,
@@ -84,13 +90,18 @@ export class QuickBooksService {
           yard: row.shortName,
           company: row.company,
         })),
-      message: connections.length
-        ? `QuickBooks connected (${connections.length} compan${connections.length === 1 ? 'y' : 'ies'}).`
-        : ready
-          ? 'Click Connect on each yard below to sign in with Intuit.'
-          : devConnected
-            ? 'Local dev mode is on (no live QuickBooks). Add Intuit keys on the server.'
-            : 'QuickBooks is not configured on this server yet.',
+      unassignedConnections: unassigned.length,
+      message: !ready
+        ? devConnected
+          ? 'Local dev mode is on (no live QuickBooks). Add Intuit keys on the server.'
+          : 'QuickBooks client keys are missing on this server. Add QUICKBOOKS_CLIENT_ID and QUICKBOOKS_CLIENT_SECRET to apps/api/.env, then reload the API.'
+        : assigned.length >= yards.length
+          ? `QuickBooks connected for all ${yards.length} yards.`
+          : assigned.length
+            ? `${assigned.length} of ${yards.length} yards connected.${unassigned.length ? ` Disconnect ${unassigned.length} unassigned compan${unassigned.length === 1 ? 'y' : 'ies'} below, then use Connect on each yard.` : ''}`
+            : unassigned.length
+              ? `Disconnect ${unassigned.length} old unassigned compan${unassigned.length === 1 ? 'y' : 'ies'}, then use Connect on each yard row.`
+              : 'Click Connect on each yard below to sign in with that yard’s QuickBooks company.',
     };
   }
 

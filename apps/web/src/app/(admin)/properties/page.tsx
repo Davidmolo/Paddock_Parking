@@ -45,12 +45,7 @@ export default function PropertiesPage() {
       ) : (
         <Stagger className="grid gap-5 md:grid-cols-2">
           {(data?.properties ?? []).map((property) => {
-            const company = qbCompany(
-              property.id,
-              property.name,
-              property.fullName,
-              qb.data?.companies,
-            );
+            const company = qbCompany(property.id, qb.data?.companies);
             return (
             <StaggerItem key={property.id}>
               <Card glow>
@@ -178,22 +173,10 @@ export default function PropertiesPage() {
 
 function qbCompany(
   propertyId: string,
-  shortName: string,
-  fullName: string | undefined,
   companies?: { propertyId?: string; yard: string; company: string }[],
 ) {
-  const list = companies ?? [];
   return (
-    list.find((item) => item.propertyId === propertyId)?.company ||
-    list.find(
-      (item) =>
-        item.yard === shortName ||
-        item.yard === fullName ||
-        item.company === fullName ||
-        (item.yard.includes("925") &&
-          (shortName.includes("925") || fullName?.includes("Phoenix") === true)),
-    )?.company ||
-    ""
+    companies?.find((item) => item.propertyId === propertyId)?.company ?? ""
   );
 }
 

@@ -21,6 +21,7 @@ export class QuickBooksModule implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    this.store.dedupeQuickBooksConnections();
     startQuickBooksInvoiceSyncCron(this.quickbooks, this.store);
   }
 

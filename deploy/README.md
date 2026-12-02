@@ -72,6 +72,16 @@ Repo: `Davidmolo/Paddock_Parking` → Settings → Secrets → Actions:
 | `PADDOCK_PMS_SSH_KEY` | Private key for that user |
 | `PADDOCK_DB_URI` | MongoDB `storage_pms` connection string (deploy merges into server `apps/api/.env`) |
 | `PADDOCK_JWT_SECRET` | Staff API JWT signing secret (required when `PADDOCK_DB_URI` is set) |
+| `PADDOCK_QUICKBOOKS_CLIENT_ID` | Intuit app client id |
+| `PADDOCK_QUICKBOOKS_CLIENT_SECRET` | Intuit app client secret |
+| `PADDOCK_QUICKBOOKS_ENVIRONMENT` | `production` or `sandbox` |
+| `PADDOCK_QUICKBOOKS_REDIRECT_URI` | `https://pms.phoenixstorageyards.com/api/quickbooks/callback` |
+| `PADDOCK_QUICKBOOKS_SYNC_ENABLED` | `true` / `false` |
+| `PADDOCK_QUICKBOOKS_PUSH_ENABLED` | `true` / `false` |
+| `PADDOCK_QUICKBOOKS_SYNC_CRON` | e.g. `0 */6 * * *` |
+| `PADDOCK_SMTP_HOST` / `PADDOCK_SMTP_PORT` / `PADDOCK_SMTP_USER` / `PADDOCK_SMTP_PASS` | Outbound mail |
+| `PADDOCK_MAIL_FROM` | From header for notifications |
+| `PADDOCK_OPS_DIGEST_EMAIL` | Ops digest recipient |
 
 Trigger: push to `main`, or **Actions → Deploy Paddock PMS**.
 

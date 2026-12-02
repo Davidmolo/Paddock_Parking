@@ -80,7 +80,7 @@ jobs:
             -e "$RSYNC_SSH" \
             ./ "${USER}@${HOST}:/var/www/paddock-pms/"
 
-      - name: Sync production API env (MongoDB + JWT)
+      - name: Sync production API env (MongoDB, JWT, QuickBooks, mail)
         env:
           HOST: ${{ secrets.PADDOCK_PMS_HOST }}
           USER: ${{ secrets.PADDOCK_PMS_USER }}
@@ -92,6 +92,19 @@ jobs:
             echo "CORS_ORIGIN=https://pms.phoenixstorageyards.com,https://www.phoenixstorageyards.com"
             echo "APP_URL=https://www.phoenixstorageyards.com"
             echo "STAFF_WEB_URL=https://pms.phoenixstorageyards.com"
+            echo "QUICKBOOKS_CLIENT_ID=${{ secrets.PADDOCK_QUICKBOOKS_CLIENT_ID }}"
+            echo "QUICKBOOKS_CLIENT_SECRET=${{ secrets.PADDOCK_QUICKBOOKS_CLIENT_SECRET }}"
+            echo "QUICKBOOKS_ENVIRONMENT=${{ secrets.PADDOCK_QUICKBOOKS_ENVIRONMENT }}"
+            echo "QUICKBOOKS_REDIRECT_URI=${{ secrets.PADDOCK_QUICKBOOKS_REDIRECT_URI }}"
+            echo "QUICKBOOKS_SYNC_ENABLED=${{ secrets.PADDOCK_QUICKBOOKS_SYNC_ENABLED }}"
+            echo "QUICKBOOKS_PUSH_ENABLED=${{ secrets.PADDOCK_QUICKBOOKS_PUSH_ENABLED }}"
+            echo "QUICKBOOKS_SYNC_CRON=${{ secrets.PADDOCK_QUICKBOOKS_SYNC_CRON }}"
+            echo "SMTP_HOST=${{ secrets.PADDOCK_SMTP_HOST }}"
+            echo "SMTP_PORT=${{ secrets.PADDOCK_SMTP_PORT }}"
+            echo "SMTP_USER=${{ secrets.PADDOCK_SMTP_USER }}"
+            echo "SMTP_PASS=${{ secrets.PADDOCK_SMTP_PASS }}"
+            echo "MAIL_FROM=${{ secrets.PADDOCK_MAIL_FROM }}"
+            echo "OPS_DIGEST_EMAIL=${{ secrets.PADDOCK_OPS_DIGEST_EMAIL }}"
             echo "PORT=4040"
             echo "NODE_ENV=production"
           } > /tmp/paddock-api.env
@@ -104,7 +117,7 @@ jobs:
           touch "$ENV_FILE"
           cp "$ENV_FILE" "${ENV_FILE}.bak.$(date +%Y%m%d%H%M%S)" || true
           new="${ENV_FILE}.new"
-          grep -v "^DB_URI=" "$ENV_FILE" | grep -v "^JWT_SECRET=" | grep -v "^CORS_ORIGIN=" | grep -v "^APP_URL=" | grep -v "^STAFF_WEB_URL=" | grep -v "^PORT=" | grep -v "^NODE_ENV=" > "$new" || true
+          grep -v "^DB_URI=" "$ENV_FILE" | grep -v "^JWT_SECRET=" | grep -v "^CORS_ORIGIN=" | grep -v "^APP_URL=" | grep -v "^STAFF_WEB_URL=" | grep -v "^QUICKBOOKS_" | grep -v "^SMTP_" | grep -v "^MAIL_FROM=" | grep -v "^OPS_DIGEST_EMAIL=" | grep -v "^PORT=" | grep -v "^NODE_ENV=" > "$new" || true
           cat /tmp/paddock-api.env >> "$new"
           mv "$new" "$ENV_FILE"
           chmod 600 "$ENV_FILE"

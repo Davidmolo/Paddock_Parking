@@ -2,6 +2,11 @@ import { mkdirSync, renameSync, unlinkSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import type { RuntimePersistence } from '../database/persistence/persistence.types.js';
+import {
+  catalogEntry,
+  catalogToPropertyRow,
+  liveCatalogEntries,
+} from './property-catalog.js';
 import { properties as seedProperties, propertyMetrics } from './seed.js';
 import { yardFullName, yardShortName } from './property-display.js';
 import { ensurePaddockLayouts } from '../yards/paddock-layout.js';
@@ -92,6 +97,22 @@ const MONGO_FLUSH_MS = 200;
 @Injectable()
 export class DataStoreService implements OnModuleDestroy {
   readonly propertyMetrics = propertyMetrics;
+
+  /** Live catalog lands first, then any custom yards — used for QuickBooks rows. */
+  catalogAndCustomProperties(): Property[] {
+    const byId = new Map<string, Property>();
+    for (const entry of liveCatalogEntries()) {
+      byId.set(entry.id, catalogToPropertyRow(entry));
+    }
+    for (const row of this.properties) {
+      if (!byId.has(row.id)) byId.set(row.id, row);
+    }
+    return [...byId.values()].sort((a, b) => {
+      const ao = catalogEntry(a.id)?.sortOrder ?? 999;
+      const bo = catalogEntry(b.id)?.sortOrder ?? 999;
+      return ao - bo;
+    });
+  }
 
   get properties(): Property[] {
     return [
@@ -265,16 +286,57 @@ export class DataStoreService implements OnModuleDestroy {
     return [...(this.state.opsMeta?.quickBooksConnections ?? [])];
   }
 
+  dedupeQuickBooksConnections(): boolean {
+    const list = this.state.opsMeta?.quickBooksConnections;
+    if (!list?.length) return false;
+
+    const byRealm = new Map<string, QuickBooksStoredConnection>();
+    for (const row of list) {
+      const prev = byRealm.get(row.realmId);
+      if (!prev) {
+        byRealm.set(row.realmId, row);
+        continue;
+      }
+      const prefer =
+        (row.propertyId && !prev.propertyId) ||
+        (row.propertyId === prev.propertyId &&
+          (row.connectedAt ?? '') > (prev.connectedAt ?? ''));
+      if (prefer) byRealm.set(row.realmId, row);
+    }
+
+    const byProperty = new Map<string, QuickBooksStoredConnection>();
+    const unassigned: QuickBooksStoredConnection[] = [];
+    for (const row of byRealm.values()) {
+      const pid = row.propertyId?.trim();
+      if (!pid) {
+        unassigned.push(row);
+        continue;
+      }
+      const prev = byProperty.get(pid);
+      if (!prev || (row.connectedAt ?? '') > (prev.connectedAt ?? '')) {
+        byProperty.set(pid, row);
+      }
+    }
+
+    const next = [...byProperty.values(), ...unassigned];
+    const same =
+      next.length === list.length &&
+      next.every((row, i) => row.realmId === list[i]?.realmId);
+    if (same) return false;
+
+    if (!this.state.opsMeta) this.state.opsMeta = {};
+    this.state.opsMeta.quickBooksConnections = next;
+    this.flush();
+    return true;
+  }
+
   upsertQuickBooksConnection(row: QuickBooksStoredConnection) {
     if (!this.state.opsMeta) this.state.opsMeta = {};
-    const list = this.state.opsMeta.quickBooksConnections ?? [];
-    let next = list.filter((item) => item.realmId !== row.realmId);
-    if (row.propertyId) {
-      next = next.map((item) =>
-        item.propertyId === row.propertyId
-          ? { ...item, propertyId: undefined }
-          : item,
-      );
+    let next = this.state.opsMeta.quickBooksConnections ?? [];
+    next = next.filter((item) => item.realmId !== row.realmId);
+    const pid = row.propertyId?.trim();
+    if (pid) {
+      next = next.filter((item) => item.propertyId !== pid);
     }
     next.push(row);
     this.state.opsMeta.quickBooksConnections = next;
