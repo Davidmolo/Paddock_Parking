@@ -217,10 +217,23 @@ export function findCarlAlternatePath(
 
   const src = doc.sourceFileName?.trim();
   if (src) {
-    const paired = `carl/${carlId}/${src}`;
-    const hit = readFileHit(join(uploadsRoot, paired));
-    const achHashes = collectAchDigests(uploadsRoot, carlId);
-    if (hit && fileFits(hit, intent, doc.name, achHashes)) return paired;
+    const hints = carlFilenameHints(src);
+    const srcOk =
+      intent === 'photo_id'
+        ? hints.photo || hints.image
+        : intent === 'lease'
+          ? hints.lease
+          : intent === 'ach'
+            ? hints.ach
+            : intent === 'insurance'
+              ? hints.insurance
+              : true;
+    if (srcOk) {
+      const paired = `carl/${carlId}/${src}`;
+      const hit = readFileHit(join(uploadsRoot, paired));
+      const achHashes = collectAchDigests(uploadsRoot, carlId);
+      if (hit && fileFits(hit, intent, doc.name, achHashes)) return paired;
+    }
   }
 
   const achHashes = collectAchDigests(uploadsRoot, carlId);

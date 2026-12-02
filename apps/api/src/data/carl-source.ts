@@ -1,5 +1,9 @@
 import { basename } from 'node:path';
 import type { CustomerDocument } from './seed.js';
+import {
+  carlDocumentIntent,
+  carlFilenameHints,
+} from './carl-document-verify.js';
 
 export function carlFileKeyFromHref(href?: string): string {
   const raw = (href || '').trim();
@@ -63,6 +67,19 @@ export function enrichCarlDocumentMeta(
   }
   if (!sourceFileName && doc.storagePath?.trim()) {
     sourceFileName = basename(doc.storagePath);
+  }
+  const intent = carlDocumentIntent(doc);
+  if (
+    intent === 'photo_id' &&
+    sourceFileName &&
+    carlFilenameHints(sourceFileName).lease &&
+    !carlFilenameHints(sourceFileName).photo
+  ) {
+    if (doc.storagePath?.trim()) {
+      sourceFileName = basename(doc.storagePath);
+    } else {
+      sourceFileName = '';
+    }
   }
   const carlId = carlIdFromDocId(doc.id);
   if (

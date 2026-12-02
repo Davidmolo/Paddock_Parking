@@ -97,17 +97,14 @@ export function resolveCarlDocumentPath(
 ): string {
   const stored = doc.storagePath?.trim() ?? '';
   const carlId = doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
-
-  if (carlId && doc.sourceFileName?.trim()) {
-    const paired = `carl/${carlId}/${doc.sourceFileName.trim()}`;
-    if (existsSync(join(uploadsRoot, paired))) return paired;
-  }
+  const intent = carlDocumentIntent(doc);
 
   if (stored && existsSync(join(uploadsRoot, stored))) {
     if (
-      carlId &&
-      carlDocumentIntent(doc) === 'photo_id' &&
-      /\.pdf$/i.test(stored)
+      intent === 'photo_id' &&
+      !carlFilenameHints(basename(stored)).image &&
+      !isPhotoIdHint(basename(stored)) &&
+      carlId
     ) {
       const folder = join(uploadsRoot, 'carl', carlId);
       if (existsSync(folder)) {
@@ -119,7 +116,26 @@ export function resolveCarlDocumentPath(
         if (image) return `carl/${carlId}/${image}`;
       }
     }
+    if (intent === 'photo_id' && /\.pdf$/i.test(stored) && carlId) {
+      const folder = join(uploadsRoot, 'carl', carlId);
+      if (existsSync(folder)) {
+        const image = readdirSync(folder).find(
+          (f) =>
+            !f.startsWith('.') &&
+            (carlFilenameHints(f).image || isPhotoIdHint(f)),
+        );
+        if (image) return `carl/${carlId}/${image}`;
+      }
+    }
     return stored;
+  }
+
+  if (carlId && doc.sourceFileName?.trim()) {
+    const srcName = doc.sourceFileName.trim();
+    if (looseFileMatchesDoc(srcName, doc)) {
+      const paired = `carl/${carlId}/${srcName}`;
+      if (existsSync(join(uploadsRoot, paired))) return paired;
+    }
   }
 
   if (!carlId) return stored;
