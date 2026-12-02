@@ -81,7 +81,6 @@ jobs:
             ./ "${USER}@${HOST}:/var/www/paddock-pms/"
 
       - name: Sync production API env (MongoDB + JWT)
-        if: ${{ secrets.PADDOCK_DB_URI != '' && secrets.PADDOCK_JWT_SECRET != '' }}
         env:
           HOST: ${{ secrets.PADDOCK_PMS_HOST }}
           USER: ${{ secrets.PADDOCK_PMS_USER }}
