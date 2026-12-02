@@ -82,11 +82,14 @@ export function mongoEnabled(): boolean {
 export function requireMongoInProduction() {
   if (process.env.NODE_ENV !== 'production') return;
   if (!mongoEnabled()) {
-    throw new Error(
-      'DB_URI must be set in production so data is stored in the storage_pms database.',
+    console.warn(
+      '[pms] DB_URI is not set on this host — using file/json persistence. Add DB_URI to apps/api/.env for storage_pms.',
     );
+    return;
   }
   if (!process.env.JWT_SECRET?.trim()) {
-    throw new Error('JWT_SECRET must be set in production.');
+    throw new Error(
+      'JWT_SECRET must be set in production when DB_URI is enabled.',
+    );
   }
 }
