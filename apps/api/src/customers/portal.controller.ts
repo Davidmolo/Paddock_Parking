@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
+import { Public } from '../auth/decorators/public.decorator.js';
 import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
 import { CustomersService } from './customers.service.js';
@@ -180,6 +181,7 @@ class PortalDocumentDto {
   contentBase64!: string;
 }
 
+@Public()
 @Controller('portal')
 export class PortalController {
   constructor(private readonly customersService: CustomersService) {}

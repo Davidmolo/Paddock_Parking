@@ -28,20 +28,7 @@ fi
 
 # Env templates if missing
 if [[ ! -f "${APP_ROOT}/apps/api/.env" ]]; then
-  cat > "${APP_ROOT}/apps/api/.env" <<'EOF'
-PORT=4040
-NODE_ENV=production
-CORS_ORIGIN=https://pms.phoenixstorageyards.com
-STAFF_WEB_URL=https://pms.phoenixstorageyards.com
-QUICKBOOKS_ENVIRONMENT=sandbox
-# Copy from Intuit Developer → Keys. Redirect URI must match exactly (see Settings → QuickBooks in app).
-QUICKBOOKS_REDIRECT_URI=https://pms.phoenixstorageyards.com/api/quickbooks/callback
-# QUICKBOOKS_CLIENT_ID=
-# QUICKBOOKS_CLIENT_SECRET=
-QUICKBOOKS_SYNC_ENABLED=true
-QUICKBOOKS_SYNC_CRON=0 */6 * * *
-EOF
-  echo "[paddock-pms] wrote apps/api/.env template"
+  echo "[paddock-pms] copy apps/api/.env.example → apps/api/.env and fill secrets (DB_URI, JWT, SMTP, QUICKBOOKS_*)"
 fi
 
 if [[ ! -f "${APP_ROOT}/apps/web/.env.production" ]]; then

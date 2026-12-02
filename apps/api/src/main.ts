@@ -3,7 +3,9 @@ import { join, resolve } from 'node:path';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
 import { AppModule } from './app.module.js';
+import { requireMongoInProduction } from './database/db-uri.js';
 import { DataStoreService } from './data/data-store.service.js';
 import { registerCarlUploadGuard } from './uploads/carl-upload-guard.js';
 
@@ -22,11 +24,17 @@ function loadEnvFile() {
 }
 
 loadEnvFile();
+requireMongoInProduction();
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
   });
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
   app.useBodyParser('json', { limit: '4mb' });
   app.useBodyParser('urlencoded', { limit: '4mb', extended: true });
   const corsOrigin = process.env.CORS_ORIGIN?.split(',')

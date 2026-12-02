@@ -22,6 +22,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { BookingCondition, LotType } from '../data/seed.js';
+import { Public } from '../auth/decorators/public.decorator.js';
 import { BookingsService } from './bookings.service.js';
 
 class BookingVehicleDto {
@@ -206,6 +207,7 @@ export class BookingsController {
     return this.bookingsService.sendPendingDigest();
   }
 
+  @Public()
   @Post()
   create(@Body() dto: CreateBookingDto) {
     return this.bookingsService.create(dto);

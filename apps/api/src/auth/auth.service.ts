@@ -3,6 +3,7 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { DataStoreService } from '../data/data-store.service.js';
 import type { LoginDto } from './dto/login.dto.js';
 import type {
@@ -21,7 +22,10 @@ export type AuthUser = {
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly store: DataStoreService) {}
+  constructor(
+    private readonly store: DataStoreService,
+    private readonly jwt: JwtService,
+  ) {}
 
   login(dto: LoginDto): { token: string; user: AuthUser } {
     const user = this.store.user;
@@ -29,29 +33,26 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
     return {
-      token: Buffer.from(user.id, 'utf8').toString('base64'),
+      token: this.jwt.sign({ sub: user.id, role: user.role }),
       user: this.toPublic(user),
     };
   }
 
-  meFromToken(authHeader: string | undefined): AuthUser {
-    this.requireUser(authHeader);
+  meFromToken(_authHeader: string | undefined): AuthUser {
     return this.toPublic(this.store.user);
   }
 
   updateProfile(
-    authHeader: string | undefined,
+    _authHeader: string | undefined,
     dto: UpdateProfileDto,
   ): AuthUser {
-    this.requireUser(authHeader);
     this.store.user.name = dto.name.trim();
     this.store.user.email = dto.email.trim();
     if (dto.phone !== undefined) this.store.user.phone = dto.phone.trim();
     return this.toPublic(this.store.user);
   }
 
-  updatePassword(authHeader: string | undefined, dto: UpdatePasswordDto) {
-    this.requireUser(authHeader);
+  updatePassword(_authHeader: string | undefined, dto: UpdatePasswordDto) {
     if (dto.currentPassword !== this.store.user.password) {
       throw new BadRequestException('Current password is incorrect');
     }
@@ -62,14 +63,6 @@ export class AuthService {
     }
     this.store.user.password = dto.newPassword;
     return { ok: true };
-  }
-
-  private requireUser(authHeader: string | undefined) {
-    const token = this.extractBearer(authHeader);
-    const id = Buffer.from(token, 'base64').toString('utf8');
-    if (id !== this.store.user.id) {
-      throw new UnauthorizedException('Invalid token');
-    }
   }
 
   private toPublic(user: (typeof this.store.user)): AuthUser {
@@ -83,16 +76,4 @@ export class AuthService {
     };
   }
 
-  private extractBearer(authHeader: string | undefined): string {
-    if (!authHeader?.startsWith('Bearer ')) {
-      throw new UnauthorizedException(
-        'Missing or invalid Authorization header',
-      );
-    }
-    const token = authHeader.slice('Bearer '.length).trim();
-    if (!token) {
-      throw new UnauthorizedException('Missing token');
-    }
-    return token;
-  }
 }

@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { Public } from '../auth/decorators/public.decorator.js';
 import { QuickBooksService } from './quickbooks.service.js';
 
 @Controller('quickbooks')
@@ -16,6 +17,7 @@ export class QuickBooksController {
     return this.quickbooks.connectStart(body?.propertyId);
   }
 
+  @Public()
   @Get('callback')
   async callback(
     @Query() query: Record<string, string | undefined>,
