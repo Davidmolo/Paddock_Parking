@@ -144,3 +144,40 @@ export function catalogToPropertyRow(e: PropertyCatalogEntry) {
     legalEntityName: e.legalEntityName,
   };
 }
+
+export type QuickBooksLandRow = {
+  propertyId: string;
+  shortName: string;
+  company: string;
+};
+
+type LandQuickBooksLabels = {
+  name: string;
+  fullName?: string;
+  legalEntityName?: string;
+};
+
+/** Intuit company name for one land — catalog first, else COI / lease entity on custom yards. */
+export function quickBooksCompanyForLand(
+  propertyId: string,
+  land: LandQuickBooksLabels,
+): string {
+  const fromCatalog = catalogEntry(propertyId)?.quickBooksCompany.trim();
+  if (fromCatalog) return fromCatalog;
+  return (
+    land.legalEntityName?.trim() ||
+    land.fullName?.trim() ||
+    ''
+  );
+}
+
+/** One connect row per live land in PMS (seed + stored yards). */
+export function quickBooksYardsFromLands(
+  lands: Array<{ id: string } & LandQuickBooksLabels>,
+): QuickBooksLandRow[] {
+  return lands.map((land) => ({
+    propertyId: land.id,
+    shortName: land.name,
+    company: quickBooksCompanyForLand(land.id, land),
+  }));
+}

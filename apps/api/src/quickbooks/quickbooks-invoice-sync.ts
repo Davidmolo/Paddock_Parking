@@ -193,10 +193,31 @@ export async function syncInvoicesForConnection(
   };
 }
 
+const DEFAULT_QB_SYNC_CRON = '0 */6 * * *';
+
+export function quickBooksSyncCronExpression() {
+  return (process.env.QUICKBOOKS_SYNC_CRON || DEFAULT_QB_SYNC_CRON).trim();
+}
+
+/** Interval ms for setInterval — `*/N` minutes or `0 */N` hours. */
 export function parseQuickBooksSyncCron() {
-  const cron = (process.env.QUICKBOOKS_SYNC_CRON || '*/5 * * * *').trim();
-  const parts = cron.split(/\s+/);
-  if (parts.length !== 5 || !parts[0].startsWith('*/')) return null;
-  const n = Number(parts[0].slice(2));
-  return Number.isFinite(n) && n > 0 ? n * 60_000 : null;
+  const parts = quickBooksSyncCronExpression().split(/\s+/);
+  if (parts.length !== 5) return null;
+  if (parts[0].startsWith('*/')) {
+    const n = Number(parts[0].slice(2));
+    return Number.isFinite(n) && n > 0 ? n * 60_000 : null;
+  }
+  if (parts[1].startsWith('*/')) {
+    const n = Number(parts[1].slice(2));
+    return Number.isFinite(n) && n > 0 ? n * 60 * 60_000 : null;
+  }
+  return null;
+}
+
+export function formatQuickBooksSyncInterval(intervalMs: number) {
+  if (intervalMs % (60 * 60_000) === 0) {
+    const h = intervalMs / (60 * 60_000);
+    return h === 1 ? '1 hour' : `${h} hours`;
+  }
+  return `${intervalMs / 60_000} min`;
 }

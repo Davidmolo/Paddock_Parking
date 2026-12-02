@@ -7,6 +7,8 @@ export {
   catalogNameMaps,
   catalogQuickBooksCompanies,
   catalogToPropertyRow,
+  quickBooksCompanyForLand,
+  quickBooksYardsFromLands,
   liveCatalogEntries,
   livePropertyIds,
 } from "../../../api/src/data/property-catalog";

@@ -7,8 +7,10 @@ import { QuickBooksHeaderCard } from "./quickbooks/quickbooks-header-card";
 import { QuickBooksYardsTable } from "./quickbooks/quickbooks-yards-table";
 import { QuickBooksConnectionsTable } from "./quickbooks/quickbooks-connections-table";
 import { QuickBooksSyncCard } from "./quickbooks/quickbooks-sync-card";
-import { QUICKBOOKS_YARD_ROWS } from "./quickbooks/quickbooks-yards";
-import type { QuickBooksConnectionRow } from "./quickbooks/types";
+import type {
+  QuickBooksConnectionRow,
+  QuickBooksYardCatalogRow,
+} from "./quickbooks/types";
 
 const QB_STATUS_KEY = ["quickbooks-status"] as const;
 
@@ -62,6 +64,7 @@ export const QuickBooksPanel = memo(function QuickBooksPanel() {
 
   const connectedCount = connectionByProperty.size;
   const ready = Boolean(qb.data?.ready);
+  const yardRows = (qb.data?.yards ?? []) as QuickBooksYardCatalogRow[];
 
   const startYardConnect = useCallback(async (propertyId: string) => {
     if (!ready) return;
@@ -93,7 +96,7 @@ export const QuickBooksPanel = memo(function QuickBooksPanel() {
       <QuickBooksHeaderCard
         status={qb.data}
         connectedCount={connectedCount}
-        yardTotal={QUICKBOOKS_YARD_ROWS.length}
+        yardTotal={yardRows.length}
         devConnecting={devConnect.isPending}
         onDevConnect={startDevConnect}
       />
@@ -106,7 +109,7 @@ export const QuickBooksPanel = memo(function QuickBooksPanel() {
       />
       <QuickBooksYardsTable
         loading={qb.isPending && !qb.data}
-        yards={QUICKBOOKS_YARD_ROWS}
+        yards={yardRows}
         connectionByProperty={connectionByProperty}
         ready={ready}
         connectingPropertyId={connectingPropertyId}

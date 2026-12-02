@@ -91,3 +91,16 @@ $env:PADDOCK_PMS_SSH_KEY_FILE = "C:\path\to\deploy-key.pem"
 ```
 
 Or copy `runtime-state.json` and `uploads/carl/` via Instance Connect + `scp`. Stop `paddock-pms-api` before upload, start after.
+
+## QuickBooks keys on production
+
+Deploy does **not** copy `apps/api/.env`. After you have Intuit keys locally:
+
+```powershell
+$env:PADDOCK_PMS_HOST = "3.146.118.154"
+$env:PADDOCK_PMS_USER = "ubuntu"
+$env:PADDOCK_PMS_SSH_KEY_FILE = "C:\path\to\deploy-key.pem"
+.\deploy\sync-quickbooks-env-prod.ps1
+```
+
+This merges `QUICKBOOKS_*` from your local `.env`, forces the production redirect URI, and reloads `paddock-pms-api`.

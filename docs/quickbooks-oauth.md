@@ -37,6 +37,13 @@ Use the same port as `PORT` in `apps/api/.env`. Register that URI in the Intuit 
 
 Intuit returns to the API callback; staff are redirected to **Settings** with a success or error message.
 
+## One QuickBooks company per land
+
+Each **live land** in PMS (catalog yards plus any custom yards saved in runtime state) has its own row under **Settings → QuickBooks**. Staff use **Connect** on that row and sign in to the matching Intuit company. OAuth stores `propertyId` with the realm id; invoice **sync** and **push** use that yard’s connection only.
+
+- Catalog lands: set `quickBooksCompany` in `apps/api/src/data/property-catalog.ts` (same file as `shortName` / address).
+- Custom yards: the **COI additional insured** / lease entity name is used as the QuickBooks label when there is no catalog row.
+
 ## Invoice sync (two-way)
 
 - **Sync from QB** — pulls invoice register, balances, and paid status (also runs on schedule).
@@ -54,7 +61,7 @@ Auto sync (optional, default on):
 
 ```env
 QUICKBOOKS_SYNC_ENABLED=true
-QUICKBOOKS_SYNC_CRON=*/5 * * * *
+QUICKBOOKS_SYNC_CRON=0 */6 * * *
 ```
 
 The cron expression uses the minute field only (`*/N` → every N minutes).

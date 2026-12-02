@@ -44,7 +44,14 @@ export default function PropertiesPage() {
         </div>
       ) : (
         <Stagger className="grid gap-5 md:grid-cols-2">
-          {(data?.properties ?? []).map((property) => (
+          {(data?.properties ?? []).map((property) => {
+            const company = qbCompany(
+              property.id,
+              property.name,
+              property.fullName,
+              qb.data?.companies,
+            );
+            return (
             <StaggerItem key={property.id}>
               <Card glow>
                 <CardHeader>
@@ -59,8 +66,8 @@ export default function PropertiesPage() {
                     />
                     <p className="mt-1 text-xs text-[var(--muted)]">
                       {text.admin.quickBooks}: {qbLine}
-                      {qbCompany(property.name, property.fullName, qb.data?.companies)
-                        ? ` · ${text.admin.quickBooksCompany}: ${qbCompany(property.name, property.fullName, qb.data?.companies)}`
+                      {company
+                        ? ` · ${text.admin.quickBooksCompany}: ${company}`
                         : ""}
                       {" · "}
                       <Link
@@ -161,7 +168,8 @@ export default function PropertiesPage() {
                 </CardBody>
               </Card>
             </StaggerItem>
-          ))}
+            );
+          })}
         </Stagger>
       )}
     </PageTransition>
@@ -169,18 +177,23 @@ export default function PropertiesPage() {
 }
 
 function qbCompany(
+  propertyId: string,
   shortName: string,
   fullName: string | undefined,
-  companies?: { yard: string; company: string }[],
+  companies?: { propertyId?: string; yard: string; company: string }[],
 ) {
+  const list = companies ?? [];
   return (
-    (companies ?? []).find(
+    list.find((item) => item.propertyId === propertyId)?.company ||
+    list.find(
       (item) =>
         item.yard === shortName ||
         item.yard === fullName ||
         item.company === fullName ||
-        (item.yard.includes("925") && (shortName.includes("925") || fullName?.includes("Phoenix") === true)),
-    )?.company ?? ""
+        (item.yard.includes("925") &&
+          (shortName.includes("925") || fullName?.includes("Phoenix") === true)),
+    )?.company ||
+    ""
   );
 }
 

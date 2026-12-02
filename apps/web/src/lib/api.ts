@@ -867,7 +867,12 @@ export const endpoints = {
         lastSyncAt?: string;
         lastSyncSummary?: string;
       }[];
-      companies: { yard: string; company: string }[];
+      yards?: { propertyId: string; shortName: string; company: string }[];
+      companies: {
+        propertyId?: string;
+        yard: string;
+        company: string;
+      }[];
     }>("/quickbooks/status"),
   quickBooksConnect: (propertyId?: string) =>
     api<{ authorizeUrl: string; redirectUri: string }>("/quickbooks/connect", {

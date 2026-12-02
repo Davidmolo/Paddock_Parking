@@ -39,7 +39,7 @@ QUICKBOOKS_REDIRECT_URI=https://pms.phoenixstorageyards.com/api/quickbooks/callb
 # QUICKBOOKS_CLIENT_ID=
 # QUICKBOOKS_CLIENT_SECRET=
 QUICKBOOKS_SYNC_ENABLED=true
-QUICKBOOKS_SYNC_CRON=*/5 * * * *
+QUICKBOOKS_SYNC_CRON=0 */6 * * *
 EOF
   echo "[paddock-pms] wrote apps/api/.env template"
 fi

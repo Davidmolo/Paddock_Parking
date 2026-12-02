@@ -1,6 +1,10 @@
 import type { DataStoreService } from '../data/data-store.service.js';
 import type { QuickBooksService } from './quickbooks.service.js';
-import { parseQuickBooksSyncCron } from './quickbooks-invoice-sync.js';
+import {
+  formatQuickBooksSyncInterval,
+  parseQuickBooksSyncCron,
+  quickBooksSyncCronExpression,
+} from './quickbooks-invoice-sync.js';
 
 let running = false;
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -27,7 +31,7 @@ export function startQuickBooksInvoiceSyncCron(
   }
   if (!intervalMs) {
     console.log(
-      '[qb-cron] skipped — set QUICKBOOKS_SYNC_CRON like */5 * * * * for auto sync',
+      `[qb-cron] skipped — set QUICKBOOKS_SYNC_CRON (e.g. 0 */6 * * *) — got ${quickBooksSyncCronExpression()}`,
     );
     return;
   }
@@ -54,7 +58,7 @@ export function startQuickBooksInvoiceSyncCron(
 
   timer = setInterval(() => void tick(), intervalMs);
   console.log(
-    `[qb-cron] invoice sync every ${intervalMs / 60_000} min — manual Sync still available`,
+    `[qb-cron] invoice sync every ${formatQuickBooksSyncInterval(intervalMs)} (${quickBooksSyncCronExpression()}) — manual Sync still available`,
   );
 
   setTimeout(() => void tick(), 15_000);

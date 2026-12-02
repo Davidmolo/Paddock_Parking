@@ -25,7 +25,15 @@ export const QuickBooksYardRow = memo(function QuickBooksYardRow({
   return (
     <tr className="bg-[var(--surface)]">
       <td className="px-4 py-3 font-medium text-[var(--ink)]">{row.shortName}</td>
-      <td className="px-4 py-3 text-[var(--ink)]">{row.company}</td>
+      <td className="px-4 py-3 text-[var(--ink)]">
+        {row.company ? (
+          row.company
+        ) : (
+          <span className="text-[var(--muted)]">
+            {text.admin.quickBooksCompanyUnset}
+          </span>
+        )}
+      </td>
       <td className="px-4 py-3">
         <Badge tone={linked ? "success" : "warning"}>
           {linked

@@ -1,12 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Response } from 'express';
-import { catalogEntry } from '../data/property-catalog.js';
 import {
-  PROPERTY_FULL_NAME,
-  PHOENIX_925_FULL,
-  QUICKBOOKS_COMPANIES,
-  quickBooksIntuitAppName,
-} from '../data/property-display.js';
+  catalogEntry,
+  quickBooksYardsFromLands,
+} from '../data/property-catalog.js';
+import { quickBooksIntuitAppName } from '../data/property-display.js';
 import { DataStoreService } from '../data/data-store.service.js';
 import {
   buildAuthorizeUrl,
@@ -18,6 +16,7 @@ import {
 } from './quickbooks-intuit.js';
 import {
   parseQuickBooksSyncCron,
+  quickBooksSyncCronExpression,
   syncInvoicesForConnection,
 } from './quickbooks-invoice-sync.js';
 import {
@@ -37,12 +36,16 @@ export class QuickBooksService {
     );
   }
 
+  private landById() {
+    return new Map(this.store.properties.map((p) => [p.id, p]));
+  }
+
   status() {
     const ready = this.keysReady();
     const connections = this.store.quickBooksConnections();
     const devConnected = this.store.quickBooksDevConnected();
     const connected = connections.length > 0;
-    const syncCron = process.env.QUICKBOOKS_SYNC_CRON || '*/5 * * * *';
+    const syncCron = quickBooksSyncCronExpression();
     const autoSyncEnabled =
       String(process.env.QUICKBOOKS_SYNC_ENABLED ?? 'true').toLowerCase() !==
         'false' && ready;
@@ -50,6 +53,8 @@ export class QuickBooksService {
       .map((c) => c.lastSyncSummary)
       .filter(Boolean)
       .slice(-1)[0];
+    const yards = quickBooksYardsFromLands(this.store.properties);
+    const lands = this.landById();
     return {
       ready,
       connected,
@@ -59,24 +64,26 @@ export class QuickBooksService {
       autoSyncEnabled,
       autoSyncCron: syncCron,
       lastSyncSummary: lastSummary ?? '',
+      yards,
       connections: connections.map((row) => ({
         realmId: row.realmId,
         propertyId: row.propertyId,
         yardShortName: row.propertyId
-          ? catalogEntry(row.propertyId)?.shortName
+          ? (lands.get(row.propertyId)?.name ??
+            catalogEntry(row.propertyId)?.shortName)
           : undefined,
         environment: row.environment,
         connectedAt: row.connectedAt,
         lastSyncAt: row.lastSyncAt,
         lastSyncSummary: row.lastSyncSummary,
       })),
-      companies: QUICKBOOKS_COMPANIES.map((row) => ({
-        yard:
-          row.propertyId === 'elwood-925'
-            ? PHOENIX_925_FULL
-            : PROPERTY_FULL_NAME[row.propertyId] ?? row.company,
-        company: row.company,
-      })),
+      companies: yards
+        .filter((row) => row.company)
+        .map((row) => ({
+          propertyId: row.propertyId,
+          yard: row.shortName,
+          company: row.company,
+        })),
       message: connections.length
         ? `QuickBooks connected (${connections.length} compan${connections.length === 1 ? 'y' : 'ies'}).`
         : ready
@@ -91,8 +98,14 @@ export class QuickBooksService {
     if (!this.keysReady()) {
       throw new BadRequestException('QuickBooks client id and secret are not set.');
     }
+    const id = propertyId?.trim();
+    if (!id || !this.landById().has(id)) {
+      throw new BadRequestException(
+        'Choose a yard on Settings → QuickBooks before connecting.',
+      );
+    }
     const state = newOAuthState();
-    this.store.setQuickBooksOAuthState(state, propertyId);
+    this.store.setQuickBooksOAuthState(state, id);
     return {
       authorizeUrl: buildAuthorizeUrl(state),
       redirectUri: quickBooksRedirectUri(),

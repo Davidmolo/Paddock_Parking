@@ -350,6 +350,8 @@ export const text = {
     settingsTabArchived: "Archived inventory",
     quickBooks: "QuickBooks",
     quickBooksCompany: "QuickBooks company",
+    quickBooksCompanyUnset:
+      "Add quickBooksCompany in the property catalog (or set the yard’s COI entity name).",
     quickBooksWait: "QuickBooks is not set up yet.",
     quickBooksRealm: "Ready to connect in Settings.",
     quickBooksConnected: "Connected",
