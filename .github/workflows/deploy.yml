@@ -80,6 +80,38 @@ jobs:
             -e "$RSYNC_SSH" \
             ./ "${USER}@${HOST}:/var/www/paddock-pms/"
 
+      - name: Sync production API env (MongoDB + JWT)
+        if: ${{ secrets.PADDOCK_DB_URI != '' && secrets.PADDOCK_JWT_SECRET != '' }}
+        env:
+          HOST: ${{ secrets.PADDOCK_PMS_HOST }}
+          USER: ${{ secrets.PADDOCK_PMS_USER }}
+        run: |
+          RSYNC_SSH="ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
+          cat > /tmp/paddock-api.env <<EOF
+          DB_URI=${{ secrets.PADDOCK_DB_URI }}
+          JWT_SECRET=${{ secrets.PADDOCK_JWT_SECRET }}
+          CORS_ORIGIN=https://pms.phoenixstorageyards.com,https://www.phoenixstorageyards.com
+          APP_URL=https://www.phoenixstorageyards.com
+          STAFF_WEB_URL=https://pms.phoenixstorageyards.com
+          PORT=4040
+          NODE_ENV=production
+          EOF
+          scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 \
+            /tmp/paddock-api.env "${USER}@${HOST}:/tmp/paddock-api.env"
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "${USER}@${HOST}" bash -s <<'REMOTE'
+          set -euo pipefail
+          ENV_FILE=/var/www/paddock-pms/apps/api/.env
+          mkdir -p "$(dirname "$ENV_FILE")"
+          touch "$ENV_FILE"
+          cp "$ENV_FILE" "${ENV_FILE}.bak.$(date +%Y%m%d%H%M%S)" || true
+          new="${ENV_FILE}.new"
+          grep -v "^DB_URI=" "$ENV_FILE" | grep -v "^JWT_SECRET=" | grep -v "^CORS_ORIGIN=" | grep -v "^APP_URL=" | grep -v "^STAFF_WEB_URL=" | grep -v "^PORT=" | grep -v "^NODE_ENV=" > "$new" || true
+          cat /tmp/paddock-api.env >> "$new"
+          mv "$new" "$ENV_FILE"
+          chmod 600 "$ENV_FILE"
+          rm -f /tmp/paddock-api.env
+          REMOTE
+
       - name: Install deps, reload PM2 (paddock only)
         env:
           HOST: ${{ secrets.PADDOCK_PMS_HOST }}

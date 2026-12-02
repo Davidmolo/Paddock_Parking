@@ -70,6 +70,8 @@ Repo: `Davidmolo/Paddock_Parking` → Settings → Secrets → Actions:
 | `PADDOCK_PMS_HOST` | EC2 public IP or hostname |
 | `PADDOCK_PMS_USER` | SSH user (e.g. `ubuntu`) |
 | `PADDOCK_PMS_SSH_KEY` | Private key for that user |
+| `PADDOCK_DB_URI` | MongoDB `storage_pms` connection string (deploy merges into server `apps/api/.env`) |
+| `PADDOCK_JWT_SECRET` | Staff API JWT signing secret (required when `PADDOCK_DB_URI` is set) |
 
 Trigger: push to `main`, or **Actions → Deploy Paddock PMS**.
 
