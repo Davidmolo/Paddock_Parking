@@ -105,6 +105,8 @@ export type Customer = {
   achAuthOnFile?: boolean;
   achAuthSignedAt?: string;
   achAuthSource?: "signup" | "portal_form" | "staff";
+  /** Set when matched or created from a QuickBooks customer */
+  quickbooksCustomerId?: string;
 };
 
 /**
@@ -117,6 +119,10 @@ export type Invoice = {
   id: string;
   /** Display number from QuickBooks or Carl */
   number?: string;
+  /** Intuit Invoice.Id when synced from QuickBooks */
+  quickbooksId?: string;
+  quickbooksSyncToken?: string;
+  quickbooksPushError?: string;
   customerId: string;
   propertyId: string;
   amount: number;
@@ -129,6 +135,12 @@ export type Invoice = {
    * at read time (ACH on → ach_debit, else send_invoice).
    */
   collectionMethod?: InvoiceCollectionMethod;
+  /** Staff notes; synced to QuickBooks PrivateNote when linked */
+  notes?: string;
+  /** Intuit MetaData.LastUpdatedTime when synced from QuickBooks */
+  qbLastUpdatedAt?: string;
+  /** When this row last changed in PMS or was pulled from QuickBooks */
+  pmsUpdatedAt?: string;
 };
 
 export type Payment = {

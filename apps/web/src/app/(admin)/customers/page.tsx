@@ -346,15 +346,14 @@ export default function CustomersPage() {
         </Card>
       ) : (
         <>
-          <p className="mb-2 shrink-0 text-[13px] text-[var(--muted)]">
-            {text.admin.paginationRange(paging.from, paging.to, paging.total)}
-            {data && filtered.length !== data.length
-              ? ` (filtered from ${data.length})`
-              : ""}
-          </p>
+          {data && filtered.length !== data.length ? (
+            <p className="mb-2 shrink-0 text-[13px] text-[var(--muted)]">
+              Filtered from {data.length} customers
+            </p>
+          ) : null}
 
-          <div className="min-w-0">
-          <Stagger className="grid gap-3 lg:hidden">
+          <div className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+          <Stagger className="grid gap-3 p-4 lg:hidden">
             {paging.slice.map(({ customer, gaps }) => {
               return (
                 <StaggerItem key={customer.id}>
@@ -419,7 +418,7 @@ export default function CustomersPage() {
           </Stagger>
 
           <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full min-w-[860px] border-collapse rounded-xl border border-[var(--border)] bg-[var(--surface)] text-left text-[13px]">
+            <table className="w-full min-w-[860px] border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Customer</th>
@@ -489,17 +488,8 @@ export default function CustomersPage() {
                 })}
               </tbody>
             </table>
-            <ListPagination
-              page={paging.page}
-              totalPages={paging.totalPages}
-              from={paging.from}
-              to={paging.to}
-              total={paging.total}
-              onPage={paging.setPage}
-            />
           </div>
           <ListPagination
-            className="mt-3 lg:hidden"
             page={paging.page}
             totalPages={paging.totalPages}
             from={paging.from}

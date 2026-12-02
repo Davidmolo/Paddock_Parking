@@ -10,8 +10,8 @@ import {
   ScrollText,
   ShieldCheck,
   Wrench,
-  Settings,
   Archive,
+  Settings,
   type LucideIcon,
 } from "lucide-react";
 
@@ -50,6 +50,7 @@ export const NAV_GROUPS: NavGroup[] = [
     expandable: true,
     items: [
       { href: "/customers", label: "All customers", icon: Users },
+      { href: "/customers/archived", label: "Archived", icon: Archive },
       { href: "/customers/vendors", label: "Vendors", icon: Wrench },
       { href: "/customers/compliance", label: "Compliance", icon: ShieldCheck },
       { href: "/leases", label: "Leases", icon: ScrollText },
@@ -74,10 +75,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
-    label: "Settings",
-    icon: Settings,
-    expandable: true,
-    items: [{ href: "/settings/archived", label: "Archived", icon: Archive }],
+    items: [{ href: "/settings", label: "Settings", icon: Settings }],
   },
 ];
 

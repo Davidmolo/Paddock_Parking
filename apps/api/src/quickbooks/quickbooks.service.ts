@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Response } from 'express';
+import { catalogEntry } from '../data/property-catalog.js';
 import {
   PROPERTY_FULL_NAME,
   PHOENIX_925_FULL,
@@ -15,6 +16,15 @@ import {
   quickBooksRedirectUri,
   staffUiBase,
 } from './quickbooks-intuit.js';
+import {
+  parseQuickBooksSyncCron,
+  syncInvoicesForConnection,
+} from './quickbooks-invoice-sync.js';
+import {
+  pushInvoiceToQuickBooks,
+  pushPendingInvoicesToQuickBooks,
+  updateInvoiceInQuickBooks,
+} from './quickbooks-invoice-push.js';
 
 @Injectable()
 export class QuickBooksService {
@@ -35,16 +45,33 @@ export class QuickBooksService {
       connections.length > 0 ||
       devConnected ||
       (ready && Boolean(process.env.QUICKBOOKS_REALM_ID?.trim()));
+    const syncCron = process.env.QUICKBOOKS_SYNC_CRON || '*/5 * * * *';
+    const autoSyncEnabled =
+      String(process.env.QUICKBOOKS_SYNC_ENABLED ?? 'true').toLowerCase() !==
+        'false' && ready;
+    const lastSummary = connections
+      .map((c) => c.lastSyncSummary)
+      .filter(Boolean)
+      .slice(-1)[0];
     return {
       ready,
       connected,
       environment: quickBooksEnvironment(),
       redirectUri: quickBooksRedirectUri(),
       intuitAppName: quickBooksIntuitAppName(),
+      autoSyncEnabled,
+      autoSyncCron: syncCron,
+      lastSyncSummary: lastSummary ?? '',
       connections: connections.map((row) => ({
         realmId: row.realmId,
+        propertyId: row.propertyId,
+        yardShortName: row.propertyId
+          ? catalogEntry(row.propertyId)?.shortName
+          : undefined,
         environment: row.environment,
         connectedAt: row.connectedAt,
+        lastSyncAt: row.lastSyncAt,
+        lastSyncSummary: row.lastSyncSummary,
       })),
       companies: QUICKBOOKS_COMPANIES.map((row) => ({
         yard:
@@ -65,12 +92,12 @@ export class QuickBooksService {
     };
   }
 
-  connectStart() {
+  connectStart(propertyId?: string) {
     if (!this.keysReady()) {
       throw new BadRequestException('QuickBooks client id and secret are not set.');
     }
     const state = newOAuthState();
-    this.store.setQuickBooksOAuthState(state);
+    this.store.setQuickBooksOAuthState(state, propertyId);
     return {
       authorizeUrl: buildAuthorizeUrl(state),
       redirectUri: quickBooksRedirectUri(),
@@ -78,7 +105,7 @@ export class QuickBooksService {
   }
 
   async connectCallback(query: Record<string, string | undefined>, res: Response) {
-    const base = `${staffUiBase()}/properties`;
+    const base = `${staffUiBase()}/settings`;
     const fail = (reason: string) => {
       res.redirect(`${base}?quickbooks=error&reason=${encodeURIComponent(reason)}`);
     };
@@ -99,15 +126,19 @@ export class QuickBooksService {
     }
     try {
       const tokens = await exchangeAuthorizationCode(code);
+      const propertyId = this.store.consumeQuickBooksOAuthPropertyId();
       this.store.upsertQuickBooksConnection({
         realmId,
+        propertyId,
         refreshToken: tokens.refreshToken,
         accessToken: tokens.accessToken,
         accessTokenExpiresAt: tokens.accessTokenExpiresAt,
         environment: quickBooksEnvironment(),
         connectedAt: new Date().toISOString().slice(0, 10),
       });
-      res.redirect(`${base}?quickbooks=connected&realmId=${encodeURIComponent(realmId)}`);
+      const qs = new URLSearchParams({ quickbooks: 'connected', realmId });
+      if (propertyId) qs.set('propertyId', propertyId);
+      res.redirect(`${base}?${qs.toString()}`);
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'Token exchange failed';
       fail(reason);
@@ -117,5 +148,89 @@ export class QuickBooksService {
   devConnect() {
     this.store.setQuickBooksDevConnected(true);
     return this.status();
+  }
+
+  async syncInvoices(propertyId?: string) {
+    if (!this.keysReady()) {
+      throw new BadRequestException('QuickBooks client id and secret are not set.');
+    }
+    const all = this.store.quickBooksConnections();
+  const targets = propertyId?.trim()
+      ? all.filter((c) => c.propertyId === propertyId.trim())
+      : all;
+    if (!targets.length) {
+      throw new BadRequestException(
+        propertyId
+          ? 'No QuickBooks connection for this yard.'
+          : 'Connect QuickBooks for at least one yard in Settings.',
+      );
+    }
+
+    const results: Array<{
+      realmId: string;
+      ok: boolean;
+      summary?: string;
+      error?: string;
+    }> = [];
+    let summary = '';
+
+    for (const conn of targets) {
+      try {
+        const result = await syncInvoicesForConnection(this.store, conn);
+        summary = result.summary;
+        results.push({ realmId: conn.realmId, ok: true, summary: result.summary });
+      } catch (err) {
+        const error = err instanceof Error ? err.message : String(err);
+        results.push({ realmId: conn.realmId, ok: false, error });
+      }
+    }
+
+    const ok = results.filter((r) => r.ok);
+    const failures = results.filter((r) => !r.ok);
+    const combined =
+      ok.map((r) => r.summary).filter(Boolean).join(' · ') ||
+      failures.map((r) => r.error).filter(Boolean).join(' · ') ||
+      'Sync finished';
+
+    return {
+      summary: targets.length === 1 ? summary || combined : combined,
+      errors: failures.length ? failures : undefined,
+      results,
+      syncIntervalMinutes: parseQuickBooksSyncCron()
+        ? (parseQuickBooksSyncCron() ?? 0) / 60_000
+        : null,
+    };
+  }
+
+  async pushPending(propertyId?: string) {
+    if (!this.keysReady()) {
+      throw new BadRequestException('QuickBooks client id and secret are not set.');
+    }
+    return pushPendingInvoicesToQuickBooks(this.store, propertyId?.trim());
+  }
+
+  async pushInvoice(invoiceId: string) {
+    if (!this.keysReady()) {
+      throw new BadRequestException('QuickBooks client id and secret are not set.');
+    }
+    return pushInvoiceToQuickBooks(this.store, invoiceId.trim());
+  }
+
+  async updateInvoiceInQb(invoiceId: string) {
+    if (!this.keysReady()) {
+      throw new BadRequestException('QuickBooks client id and secret are not set.');
+    }
+    return updateInvoiceInQuickBooks(this.store, invoiceId.trim());
+  }
+
+  disconnect(realmId: string) {
+    if (!realmId?.trim()) {
+      throw new BadRequestException('realmId is required');
+    }
+    const removed = this.store.removeQuickBooksConnection(realmId.trim());
+    if (!removed) {
+      throw new BadRequestException('QuickBooks connection not found');
+    }
+    return { ok: true };
   }
 }

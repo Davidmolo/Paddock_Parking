@@ -24,10 +24,19 @@ function isNavActive(pathname: string, href: string) {
   const path = hrefPath(href);
   if (path === "/dashboard") return pathname === "/dashboard";
   if (path === "/customers") {
-    return pathname === "/customers" || (pathname.startsWith("/customers/") && !pathname.startsWith("/customers/vendors") && !pathname.startsWith("/customers/compliance"));
+    return (
+      pathname === "/customers" ||
+      (pathname.startsWith("/customers/") &&
+        !pathname.startsWith("/customers/vendors") &&
+        !pathname.startsWith("/customers/compliance") &&
+        !pathname.startsWith("/customers/archived"))
+    );
+  }
+  if (path === "/customers/archived") {
+    return pathname === "/customers/archived";
   }
   if (path === "/settings") {
-    return pathname.startsWith("/settings");
+    return pathname === "/settings" || pathname.startsWith("/settings/");
   }
   return pathname === path || pathname.startsWith(`${path}/`);
 }
@@ -202,7 +211,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </h1>
             <div className="flex shrink-0 items-center gap-2">
                 <BookingBell />
-                <div className="relative w-28 sm:w-40 lg:w-52">
+                <div className="relative w-24 min-w-0 sm:w-40 lg:w-52">
                   <Building2 className="pointer-events-none absolute left-3 top-1/2 z-[1] h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
                   <SelectMenu
                     ariaLabel="Filter by yard"

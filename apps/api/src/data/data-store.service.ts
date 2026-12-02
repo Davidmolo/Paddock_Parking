@@ -78,17 +78,21 @@ type RuntimeState = {
     quickBooksDevConnected?: boolean;
     quickBooksOAuthState?: string;
     quickBooksOAuthStateAt?: string;
+    quickBooksOAuthPropertyId?: string;
     quickBooksConnections?: QuickBooksStoredConnection[];
   };
 };
 
 export type QuickBooksStoredConnection = {
   realmId: string;
+  propertyId?: string;
   refreshToken: string;
   accessToken?: string;
   accessTokenExpiresAt?: string;
   environment: 'sandbox' | 'production';
   connectedAt: string;
+  lastSyncAt?: string;
+  lastSyncSummary?: string;
 };
 
 export type Vendor = {
@@ -195,10 +199,14 @@ function mergeCarlBilling<T extends { id: string; customerId?: string }>(
   if (!hasCarlRows(saved)) return mergeById(seedRows, savedRows);
   const demoId = 'c-portal-demo';
   const demo = seedRows.filter((row) => row.customerId === demoId);
-  const fromSaved = saved.filter(
-    (row) =>
-      String(row.id).startsWith('carl-') || row.customerId === demoId,
-  );
+  const fromSaved = saved.filter((row) => {
+    if (String(row.id).startsWith('carl-') || row.customerId === demoId) {
+      return true;
+    }
+    if (String(row.id).startsWith('qb-inv-')) return true;
+    const qbId = (row as { quickbooksId?: string }).quickbooksId;
+    return Boolean(qbId?.trim());
+  });
   const demoIds = new Set(demo.map((row) => row.id));
   const mergedDemo = demo.map(
     (row) => fromSaved.find((item) => item.id === row.id) ?? structuredClone(row),
@@ -278,7 +286,12 @@ function mergeCarlCustomers(
   const portal =
     saved.find((row) => row.id === 'c-portal-demo') ??
     seed.find((row) => row.id === 'c-portal-demo');
-  const carl = saved.filter((row) => String(row.id).startsWith('carl-c-'));
+  const carl = saved.filter(
+    (row) =>
+      String(row.id).startsWith('carl-c-') ||
+      String(row.id).startsWith('qb-cust-') ||
+      Boolean(row.quickbooksCustomerId?.trim()),
+  );
   return portal ? [portal, ...carl] : carl;
 }
 
@@ -544,11 +557,22 @@ export class DataStoreService {
     return Boolean(this.state.opsMeta?.quickBooksDevConnected);
   }
 
-  setQuickBooksOAuthState(state: string) {
+  setQuickBooksOAuthState(state: string, propertyId?: string) {
     if (!this.state.opsMeta) this.state.opsMeta = {};
     this.state.opsMeta.quickBooksOAuthState = state;
     this.state.opsMeta.quickBooksOAuthStateAt = new Date().toISOString();
+    if (propertyId?.trim()) {
+      this.state.opsMeta.quickBooksOAuthPropertyId = propertyId.trim();
+    } else {
+      delete this.state.opsMeta.quickBooksOAuthPropertyId;
+    }
     this.flush();
+  }
+
+  consumeQuickBooksOAuthPropertyId(): string | undefined {
+    const id = this.state.opsMeta?.quickBooksOAuthPropertyId?.trim();
+    if (id) delete this.state.opsMeta!.quickBooksOAuthPropertyId;
+    return id || undefined;
   }
 
   validateQuickBooksOAuthState(state: string) {
@@ -569,11 +593,201 @@ export class DataStoreService {
   upsertQuickBooksConnection(row: QuickBooksStoredConnection) {
     if (!this.state.opsMeta) this.state.opsMeta = {};
     const list = this.state.opsMeta.quickBooksConnections ?? [];
-    const next = list.filter((item) => item.realmId !== row.realmId);
+    let next = list.filter((item) => item.realmId !== row.realmId);
+    if (row.propertyId) {
+      next = next.map((item) =>
+        item.propertyId === row.propertyId
+          ? { ...item, propertyId: undefined }
+          : item,
+      );
+    }
     next.push(row);
     this.state.opsMeta.quickBooksConnections = next;
     this.state.opsMeta.quickBooksDevConnected = false;
     this.flush();
+  }
+
+  updateQuickBooksConnection(
+    realmId: string,
+    patch: Partial<QuickBooksStoredConnection>,
+  ) {
+    if (!this.state.opsMeta?.quickBooksConnections) return false;
+    const idx = this.state.opsMeta.quickBooksConnections.findIndex(
+      (c) => c.realmId === realmId,
+    );
+    if (idx < 0) return false;
+    this.state.opsMeta.quickBooksConnections[idx] = {
+      ...this.state.opsMeta.quickBooksConnections[idx],
+      ...patch,
+    };
+    this.flush();
+    return true;
+  }
+
+  removeQuickBooksConnection(realmId: string) {
+    if (!this.state.opsMeta?.quickBooksConnections) return false;
+    const before = this.state.opsMeta.quickBooksConnections.length;
+    this.state.opsMeta.quickBooksConnections =
+      this.state.opsMeta.quickBooksConnections.filter(
+        (c) => c.realmId !== realmId,
+      );
+    if (this.state.opsMeta.quickBooksConnections.length === before) {
+      return false;
+    }
+    this.flush();
+    return true;
+  }
+
+  quickBooksConnectionForProperty(propertyId: string) {
+    return this.state.opsMeta?.quickBooksConnections?.find(
+      (c) => c.propertyId === propertyId,
+    );
+  }
+
+  resolveCustomerForQuickBooks(opts: {
+    propertyId: string;
+    qbCustomerId: string;
+    displayName: string;
+    email: string;
+  }): Customer {
+    const name = (opts.displayName || 'QuickBooks customer').trim();
+    const email = opts.email.trim();
+    const qbId = opts.qbCustomerId.trim();
+    let customer = this.customers.find(
+      (c) =>
+        c.propertyId === opts.propertyId &&
+        qbId &&
+        c.quickbooksCustomerId === qbId,
+    );
+    if (!customer && email) {
+      customer = this.customers.find(
+        (c) =>
+          c.propertyId === opts.propertyId &&
+          c.email.toLowerCase() === email.toLowerCase(),
+      );
+    }
+    if (!customer) {
+      customer = this.customers.find(
+        (c) =>
+          c.propertyId === opts.propertyId &&
+          c.name.localeCompare(name, undefined, { sensitivity: 'accent' }) ===
+            0,
+      );
+    }
+    if (customer) {
+      if (qbId && customer.quickbooksCustomerId !== qbId) {
+        customer.quickbooksCustomerId = qbId;
+        this.flush();
+      }
+      return customer;
+    }
+    const created: Customer = {
+      id: `qb-cust-${qbId || Date.now()}`,
+      name,
+      contactName: name,
+      email: email || `${qbId || 'qb'}@quickbooks.local`,
+      phone: '',
+      propertyId: opts.propertyId,
+      contractType: 'month_to_month',
+      paymentStatus: 'current',
+      balanceDue: 0,
+      securityDeposit: 0,
+      leaseStatus: 'QuickBooks import',
+      insuranceOk: false,
+      achEnabled: false,
+      gateCode: '',
+      isActive: true,
+      lotIds: [],
+      leaseStart: new Date().toISOString().slice(0, 10),
+      documents: [],
+      notes: 'Created from QuickBooks invoice sync',
+      quickbooksCustomerId: qbId || undefined,
+    };
+    this.customers.push(created);
+    this.flush();
+    return created;
+  }
+
+  patchCustomer(id: string, patch: Partial<Customer>) {
+    const row = this.customers.find((c) => c.id === id);
+    if (!row) return null;
+    Object.assign(row, patch);
+    this.flush();
+    return row;
+  }
+
+  invoiceById(id: string) {
+    return this.invoices.find((i) => i.id === id);
+  }
+
+  invoiceLinesFor(invoiceId: string) {
+    return this.invoiceLines.filter((l) => l.invoiceId === invoiceId);
+  }
+
+  replaceInvoiceLines(
+    invoiceId: string,
+    lines: Omit<InvoiceLine, 'id' | 'invoiceId'>[],
+  ) {
+    this.invoiceLines = this.invoiceLines.filter(
+      (l) => l.invoiceId !== invoiceId,
+    );
+    for (const [index, line] of lines.entries()) {
+      this.invoiceLines.push({
+        id: `inv-line-${invoiceId}-${index}`,
+        invoiceId,
+        description: line.description,
+        itemType: line.itemType || 'other',
+        quantity: line.quantity,
+        rate: line.rate,
+        amount: line.amount,
+      });
+    }
+    this.flush();
+  }
+
+  patchInvoice(id: string, patch: Partial<Invoice>) {
+    const row = this.invoices.find((i) => i.id === id);
+    if (!row) return null;
+    Object.assign(row, patch);
+    this.flush();
+    return row;
+  }
+
+  invoicesPendingQuickBooksPush(propertyId?: string, limit = 50) {
+    return this.invoices
+      .filter((i) => {
+        if (i.quickbooksId) return false;
+        if (i.amount <= 0) return false;
+        if (propertyId && i.propertyId !== propertyId) return false;
+        return this.quickBooksConnectionForProperty(i.propertyId);
+      })
+      .slice(0, limit);
+  }
+
+  upsertQuickBooksInvoice(row: Invoice) {
+    const byQb = row.quickbooksId
+      ? this.invoices.find((i) => i.quickbooksId === row.quickbooksId)
+      : undefined;
+    if (byQb) {
+      Object.assign(byQb, row, { id: byQb.id });
+      this.flush();
+      return { action: 'updated' as const, invoice: byQb };
+    }
+    const number = row.number?.trim();
+    if (
+      number &&
+      this.invoices.some(
+        (i) =>
+          i.number === number &&
+          i.propertyId === row.propertyId &&
+          !i.quickbooksId,
+      )
+    ) {
+      row.number = `QB-${number}-${row.quickbooksId}`;
+    }
+    this.invoices.push(row);
+    this.flush();
+    return { action: 'created' as const, invoice: row };
   }
 
   private flush() {

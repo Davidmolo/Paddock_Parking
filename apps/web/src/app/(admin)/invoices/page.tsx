@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Pencil, RefreshCw } from "lucide-react";
 import {
   endpoints,
   type Invoice,
@@ -17,23 +17,20 @@ import { Card, CardBody } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Segmented } from "@/components/ui/segmented";
-import { SelectMenu } from "@/components/ui/select-menu";
+import {
+  InvoicesFilterCard,
+  type MethodFilter,
+  type SortOrder,
+  type StatusFilter,
+} from "./invoices-filter-card";
+import { InvoiceEditSheet } from "./invoice-edit-sheet";
+import type { InvoiceEditTarget } from "./types";
+import { invoiceActivityTime } from "./invoice-sort";
 import { usePagination } from "@/hooks/use-pagination";
 import { cn, formatCurrency } from "@/lib/utils";
 import { ListPagination } from "@/components/ui/list-pagination";
 import { YardCell } from "@/components/yard-name-block";
-
-type MethodFilter = InvoiceCollectionMethod | "all";
-type StatusFilter = Invoice["status"] | "all";
-
-const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All statuses" },
-  { value: "open", label: "Open" },
-  { value: "partial", label: "Partial" },
-  { value: "overdue", label: "Overdue" },
-  { value: "paid", label: "Paid" },
-];
+import { text } from "@/constants/text";
 
 const statusTone = {
   paid: "success",
@@ -60,8 +57,77 @@ function methodShort(method?: InvoiceCollectionMethod) {
 
 export default function InvoicesPage() {
   const { propertyId, properties } = useApp();
+  const queryClient = useQueryClient();
   const [method, setMethod] = useState<MethodFilter>("all");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<SortOrder>("newest");
+  const [qbMsg, setQbMsg] = useState("");
+  const [qbErr, setQbErr] = useState("");
+  const [editInvoice, setEditInvoice] = useState<InvoiceEditTarget | null>(
+    null,
+  );
+
+  const qbStatus = useQuery({
+    queryKey: ["quickbooks-status"],
+    queryFn: () => endpoints.quickBooksStatus(),
+    staleTime: 60_000,
+  });
+
+  const qbSync = useMutation({
+    mutationFn: () =>
+      endpoints.quickBooksSync(
+        propertyId && propertyId !== "all" ? propertyId : undefined,
+      ),
+    onSuccess: (result) => {
+      const errLine = result.errors?.map((e) => e.error).filter(Boolean).join(" ");
+      if (errLine) {
+        setQbMsg("");
+        setQbErr(errLine);
+      } else {
+        setQbErr("");
+        setQbMsg(result.summary || "Sync complete");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      void queryClient.invalidateQueries({ queryKey: ["quickbooks-status"] });
+    },
+    onError: (err: unknown) => {
+      setQbMsg("");
+      setQbErr(
+        err instanceof Error ? err.message : "QuickBooks sync failed",
+      );
+    },
+  });
+
+  const qbPush = useMutation({
+    mutationFn: () =>
+      endpoints.quickBooksPushPending(
+        propertyId && propertyId !== "all" ? propertyId : undefined,
+      ),
+    onSuccess: (result) => {
+      setQbErr("");
+      setQbMsg(
+        text.admin.invoicesPushPendingSummary(
+          result.pushed,
+          result.attempted,
+        ),
+      );
+      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      void queryClient.invalidateQueries({ queryKey: ["quickbooks-status"] });
+    },
+    onError: (err: unknown) => {
+      setQbMsg("");
+      setQbErr(
+        err instanceof Error ? err.message : "QuickBooks push failed",
+      );
+    },
+  });
+
+  const qbBusy = qbSync.isPending || qbPush.isPending;
+
+  const qbConnected = Boolean(qbStatus.data?.connected);
+  const qbEnv = qbStatus.data?.environment ?? "sandbox";
+  const qbSummary = qbStatus.data?.lastSyncSummary ?? "";
 
   const { data, isPending } = useQuery({
     queryKey: ["invoices", propertyId],
@@ -95,25 +161,122 @@ export default function InvoicesPage() {
     if (status !== "all") {
       list = list.filter((i) => i.status === status);
     }
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter((i) => {
+        const haystack = [
+          i.customerName,
+          i.number,
+          i.id,
+          i.status,
+          i.collectionLabel,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(q);
+      });
+    }
+    list = [...list].sort((a, b) => {
+      const da = invoiceActivityTime(a);
+      const db = invoiceActivityTime(b);
+      if (db !== da) return sort === "newest" ? db - da : da - db;
+      const qa = a.quickbooksId ? 1 : 0;
+      const qb = b.quickbooksId ? 1 : 0;
+      return qb - qa;
+    });
     return list;
-  }, [data, method, status]);
+  }, [data, method, status, search, sort]);
 
   const paging = usePagination(rows);
 
+  const canClear =
+    method !== "all" ||
+    status !== "all" ||
+    Boolean(search.trim()) ||
+    sort !== "newest";
+
+  const clearFilters = () => {
+    setMethod("all");
+    setStatus("all");
+    setSearch("");
+    setSort("newest");
+  };
+
   return (
     <PageTransition>
+      <InvoiceEditSheet
+        invoice={editInvoice}
+        onClose={() => setEditInvoice(null)}
+        onSaved={(message) => {
+          setQbErr("");
+          setQbMsg(message);
+          void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+        }}
+        onError={(message) => {
+          setQbMsg("");
+          setQbErr(message);
+        }}
+      />
       <PageHeader
         title="Invoice"
         subtitle="Scheduled / on-time charges — ACH debit first, send invoice when ACH is not authorized. Past due moves to Financials → Aging."
         action={
-          <Link href="/collections" className="w-full sm:w-auto">
-            <Button variant="secondary" className="w-full sm:w-auto">
-              Aging
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-          </Link>
+          <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
+            {qbConnected ? (
+              <>
+                <Button
+                  className="w-full sm:w-auto"
+                  disabled={qbBusy}
+                  onClick={() => qbSync.mutate()}
+                >
+                  <RefreshCw
+                    className={
+                      qbSync.isPending ? "h-4 w-4 animate-spin" : "h-4 w-4"
+                    }
+                  />
+                  {text.admin.invoicesSyncFromQb}
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="w-full sm:w-auto"
+                  disabled={qbBusy}
+                  onClick={() => qbPush.mutate()}
+                >
+                  {text.admin.invoicesPushPending}
+                </Button>
+              </>
+            ) : null}
+            <Link href="/collections" className="w-full sm:w-auto">
+              <Button variant="secondary" className="w-full sm:w-auto">
+                Aging
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+          </div>
         }
       />
+
+      {qbConnected ? (
+        <div className="mb-4 rounded-2xl border border-[var(--warning)]/30 bg-[var(--warning)]/10 px-4 py-3 text-sm text-[var(--ink)]">
+          <p className="font-medium">
+            {text.admin.invoicesQbBanner(qbEnv, qbSummary)}
+          </p>
+          <p className="mt-2 text-[var(--muted)]">{text.admin.invoicesTwoWayHint}</p>
+          <p className="mt-1 text-[var(--muted)]">{text.admin.invoicesQbPayPath}</p>
+        </div>
+      ) : qbStatus.data?.ready ? (
+        <div className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-3 text-sm text-[var(--muted)]">
+          {text.admin.quickBooksConnectInSettings}
+        </div>
+      ) : null}
+
+      {qbMsg ? (
+        <p className="mb-4 text-sm text-[var(--success)]">{qbMsg}</p>
+      ) : null}
+      {qbErr ? (
+        <p className="mb-4 text-sm text-[var(--danger)]">{qbErr}</p>
+      ) : null}
 
       {isPending && !data ? (
         <div className="space-y-4">
@@ -170,120 +333,124 @@ export default function InvoicesPage() {
             </StaggerItem>
           </Stagger>
 
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Segmented
-              ariaLabel="Collection method"
-              value={method}
-              onChange={setMethod}
-              options={[
-                { value: "all", label: "All" },
-                { value: "ach_debit", label: "ACH" },
-                { value: "send_invoice", label: "Invoice" },
-              ]}
-            />
-
-            <div className="flex items-center gap-2">
-              <SelectMenu
-                ariaLabel="Status"
-                value={status}
-                onChange={(next) => setStatus(next as StatusFilter)}
-                options={STATUS_OPTIONS}
-                className="w-40"
-              />
-              <p className="hidden text-sm text-[var(--muted)] sm:block">
-                {rows.length} shown
-              </p>
-            </div>
-          </div>
+          <InvoicesFilterCard
+            search={search}
+            onSearch={setSearch}
+            method={method}
+            onMethod={setMethod}
+            status={status}
+            onStatus={setStatus}
+            sort={sort}
+            onSort={setSort}
+            shown={rows.length}
+            canClear={canClear}
+            onClear={clearFilters}
+          />
 
           {rows.length === 0 ? (
             <Card interactive={false} className="p-12 text-center">
               <p className="font-medium text-[var(--ink)]">No matching charges</p>
               <p className="mt-1 text-sm text-[var(--muted)]">
-                Try another collection method or status.
+                Try another collection method, status, or search term.
               </p>
-              {(method !== "all" || status !== "all") && (
+              {canClear ? (
                 <Button
                   variant="secondary"
                   size="sm"
                   className="mt-4"
-                  onClick={() => {
-                    setMethod("all");
-                    setStatus("all");
-                  }}
+                  onClick={clearFilters}
                 >
-                  Clear filters
+                  {text.admin.invoicesClearFilters}
                 </Button>
-              )}
+              ) : null}
             </Card>
           ) : (
-            <>
-              <Stagger className="grid gap-3 lg:hidden">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)]">
+              <Stagger className="grid gap-3 p-4 lg:hidden">
                 {paging.slice.map((invoice) => (
                   <StaggerItem key={invoice.id}>
                     <InvoiceMobileCard
                       invoice={invoice}
                       yardId={invoice.propertyId}
                       yards={properties}
+                      onEdit={() => setEditInvoice(invoice)}
                     />
                   </StaggerItem>
                 ))}
               </Stagger>
-              <ListPagination
-                className="mt-3 lg:hidden"
-                page={paging.page}
-                totalPages={paging.totalPages}
-                from={paging.from}
-                to={paging.to}
-                total={paging.total}
-                onPage={paging.setPage}
-              />
 
-              <div className="hidden overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] lg:block">
-                <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7.5rem_6.5rem_6.5rem_5.5rem] gap-3 border-b border-[var(--border)] bg-[var(--surface-muted)] px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
-                  <div>Customer</div>
-                  <div>Yard</div>
-                  <div>Collection</div>
-                  <div>Due</div>
-                  <div className="text-right">Amount</div>
-                  <div className="text-right">Status</div>
-                </div>
-                <Stagger>
-                  {paging.slice.map((invoice) => (
-                      <StaggerItem key={invoice.id}>
-                        <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7.5rem_6.5rem_6.5rem_5.5rem] items-center gap-3 border-b border-[var(--border)] px-5 py-3.5 last:border-b-0 transition hover:bg-[var(--surface-muted)]/50">
-                          <div className="min-w-0">
-                            <p className="truncate font-medium text-[var(--ink)]">
-                              {invoice.customerName ?? "—"}
-                            </p>
-                            <p className="truncate text-xs text-[var(--muted)]">
-                              {invoice.number ?? invoice.id}
-                            </p>
-                          </div>
-                          <div className="min-w-0 text-sm text-[var(--ink)]">
-                            <YardCell propertyId={invoice.propertyId} yards={properties} />
-                          </div>
-                          <p className="text-sm text-[var(--muted)]">
-                            {methodShort(invoice.collectionMethod)}
-                          </p>
-                          <p className="text-sm tabular-nums text-[var(--muted)]">
-                            {formatDate(invoice.dueDate)}
-                          </p>
-                          <p className="text-right text-sm font-semibold tabular-nums">
-                            {formatCurrency(invoice.amount)}
-                          </p>
+              <div className="hidden overflow-x-auto lg:block">
+                <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                      <th className="px-4 py-3 font-semibold sm:px-5">
+                        Customer
+                      </th>
+                      <th className="px-3 py-3 font-semibold">Yard</th>
+                      <th className="px-3 py-3 font-semibold">Collection</th>
+                      <th className="px-3 py-3 font-semibold">Due</th>
+                      <th className="px-3 py-3 text-right font-semibold">
+                        Amount
+                      </th>
+                      <th className="px-3 py-3 text-right font-semibold">
+                        Status
+                      </th>
+                      <th className="px-3 py-3 text-right font-semibold">
+                        {text.admin.invoicesColActions}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paging.slice.map((invoice) => (
+                      <tr
+                        key={invoice.id}
+                        className="border-b border-[var(--border)] transition hover:bg-[var(--surface-muted)]/50 last:border-b-0"
+                      >
+                        <td className="max-w-[14rem] px-4 py-3.5 sm:px-5">
+                          <InvoiceIdentity invoice={invoice} />
+                        </td>
+                        <td className="min-w-0 px-3 py-3.5 text-sm text-[var(--ink)]">
+                          <YardCell
+                            propertyId={invoice.propertyId}
+                            yards={properties}
+                          />
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3.5 text-sm text-[var(--muted)]">
+                          {methodShort(invoice.collectionMethod)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3.5 text-sm tabular-nums text-[var(--muted)]">
+                          {formatDate(invoice.dueDate)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3.5 text-right text-sm font-semibold tabular-nums">
+                          {formatCurrency(invoice.amount)}
+                        </td>
+                        <td className="px-3 py-3.5">
                           <div className="flex justify-end">
                             <Badge tone={statusTone[invoice.status]}>
                               {invoice.status}
                             </Badge>
                           </div>
-                        </div>
-                      </StaggerItem>
-                  ))}
-                </Stagger>
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <div className="flex justify-end">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setEditInvoice(invoice)}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              {text.admin.invoiceEdit}
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
+
               <ListPagination
-                className="hidden rounded-b-2xl border border-t-0 border-[var(--border)] bg-[var(--surface)] lg:flex"
                 page={paging.page}
                 totalPages={paging.totalPages}
                 from={paging.from}
@@ -291,7 +458,7 @@ export default function InvoicesPage() {
                 total={paging.total}
                 onPage={paging.setPage}
               />
-            </>
+            </div>
           )}
         </>
       )}
@@ -347,24 +514,40 @@ function SummaryTile({
   );
 }
 
+function InvoiceIdentity({ invoice }: { invoice: Invoice }) {
+  const number = invoice.number ?? invoice.id;
+  return (
+    <div className="min-w-0">
+      <p className="truncate font-medium text-[var(--ink)]">
+        {invoice.customerName ?? "—"}
+      </p>
+      <p className="truncate text-xs text-[var(--muted)]">{number}</p>
+      {invoice.quickbooksId ? (
+        <span className="mt-0.5 block text-[10px] font-normal text-[var(--muted)]">
+          {text.admin.invoicesFromQuickBooks}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function InvoiceMobileCard({
   invoice,
   yardId,
   yards,
+  onEdit,
 }: {
   invoice: Invoice;
   yardId?: string;
   yards: { id: string; name: string; fullName?: string; address?: string; city?: string }[];
+  onEdit: () => void;
 }) {
   return (
     <Card interactive={false}>
       <CardBody className="space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="truncate font-semibold">
-              {invoice.customerName ?? invoice.id}
-            </p>
-            <p className="mt-0.5 text-xs text-[var(--muted)]">{invoice.number ?? invoice.id}</p>
+            <InvoiceIdentity invoice={invoice} />
             <div className="mt-1">
               <YardCell propertyId={yardId} yards={yards} />
             </div>
@@ -380,9 +563,14 @@ function InvoiceMobileCard({
               Due {formatDate(invoice.dueDate)}
             </p>
           </div>
-          <p className="text-lg font-semibold tabular-nums">
-            {formatCurrency(invoice.amount)}
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="text-lg font-semibold tabular-nums">
+              {formatCurrency(invoice.amount)}
+            </p>
+            <Button type="button" size="sm" variant="secondary" onClick={onEdit}>
+              {text.admin.invoiceEdit}
+            </Button>
+          </div>
         </div>
       </CardBody>
     </Card>

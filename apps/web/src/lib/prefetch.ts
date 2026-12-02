@@ -112,8 +112,12 @@ export async function prefetchScreenData(
         queryFn: () => endpoints.invoices({ propertyId: pid }),
       });
       break;
-    case "/settings/archived":
+    case "/settings":
       await Promise.all([
+        client.prefetchQuery({
+          queryKey: ["quickbooks-status"],
+          queryFn: () => endpoints.quickBooksStatus(),
+        }),
         client.prefetchQuery({
           queryKey: [...queryKeys.yards(), "archived"],
           queryFn: () => endpoints.yardsArchived(),
@@ -144,7 +148,7 @@ export async function prefetchAllScreens(
     "/bookings",
     "/properties",
     "/invoices",
-    "/settings/archived",
+    "/settings",
   ] as const;
   await Promise.all(
     hrefs.map((href) => prefetchScreenData(client, href, propertyId)),

@@ -358,6 +358,7 @@ export type InvoiceLine = {
 export type Invoice = {
   id: string;
   number?: string;
+  quickbooksId?: string;
   customerId: string;
   propertyId: string;
   amount: number;
@@ -369,6 +370,9 @@ export type Invoice = {
   achEnabled?: boolean;
   collectionMethod?: InvoiceCollectionMethod;
   collectionLabel?: string;
+  notes?: string;
+  qbLastUpdatedAt?: string;
+  pmsUpdatedAt?: string;
   lines?: InvoiceLine[];
 };
 
@@ -851,12 +855,24 @@ export const endpoints = {
       intuitAppName: string;
       environment?: string;
       redirectUri?: string;
-      connections?: { realmId: string; environment: string; connectedAt: string }[];
+      autoSyncEnabled?: boolean;
+      autoSyncCron?: string;
+      lastSyncSummary?: string;
+      connections?: {
+        realmId: string;
+        propertyId?: string;
+        yardShortName?: string;
+        environment: string;
+        connectedAt: string;
+        lastSyncAt?: string;
+        lastSyncSummary?: string;
+      }[];
       companies: { yard: string; company: string }[];
     }>("/quickbooks/status"),
-  quickBooksConnect: () =>
+  quickBooksConnect: (propertyId?: string) =>
     api<{ authorizeUrl: string; redirectUri: string }>("/quickbooks/connect", {
       method: "POST",
+      body: JSON.stringify(propertyId ? { propertyId } : {}),
     }),
   quickBooksDevConnect: () =>
     api<{
@@ -866,6 +882,50 @@ export const endpoints = {
       intuitAppName: string;
       companies: { yard: string; company: string }[];
     }>("/quickbooks/dev-connect", { method: "POST" }),
+  quickBooksSync: (propertyId?: string) =>
+    api<{
+      summary: string;
+      errors?: { realmId: string; ok: boolean; error?: string }[];
+    }>("/quickbooks/sync", {
+      method: "POST",
+      body: JSON.stringify(propertyId ? { propertyId } : {}),
+    }),
+  quickBooksPushPending: (propertyId?: string) =>
+    api<{ attempted: number; pushed: number }>("/quickbooks/push-pending", {
+      method: "POST",
+      body: JSON.stringify(propertyId ? { propertyId } : {}),
+    }),
+  patchInvoice: (
+    id: string,
+    body: {
+      dueDate?: string;
+      issuedAt?: string;
+      amount?: number;
+      balance?: number;
+      status?: Invoice["status"];
+      notes?: string;
+      lines?: {
+        description: string;
+        quantity: number;
+        rate: number;
+        amount: number;
+        itemType?: string;
+      }[];
+    },
+  ) =>
+    api<{
+      invoice: Invoice;
+      hint?: string;
+      qbSync?: { synced: boolean; skipped?: string; error?: string };
+    }>(`/invoices/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  quickBooksDisconnect: (realmId: string) =>
+    api<{ ok: boolean }>("/quickbooks/disconnect", {
+      method: "POST",
+      body: JSON.stringify({ realmId }),
+    }),
   markCustomerAchAuth: (
     id: string,
     body: { onFile?: boolean; source?: "signup" | "portal_form" | "staff" },

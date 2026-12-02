@@ -1,8 +1,9 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Query } from '@nestjs/common';
 import type {
   Invoice,
   InvoiceCollectionMethod,
 } from '../data/seed.js';
+import { PatchInvoiceDto } from './patch-invoice.dto.js';
 import { InvoicesService } from './invoices.service.js';
 
 @Controller('invoices')
@@ -20,5 +21,10 @@ export class InvoicesController {
       status,
       collectionMethod,
     );
+  }
+
+  @Patch(':id')
+  patch(@Param('id') id: string, @Body() body: PatchInvoiceDto) {
+    return this.invoicesService.patch(id, body);
   }
 }
