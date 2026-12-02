@@ -11,5 +11,6 @@ coverage
 *.tsbuildinfo
 apps/api/uploads
 apps/api/data
+deploy-artifacts/
 *.traineddata
 eng.traineddata

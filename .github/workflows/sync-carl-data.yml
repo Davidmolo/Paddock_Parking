@@ -1,0 +1,80 @@
+name: Sync Carl data to EC2
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: paddock-carl-data-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: RestoreCarl files + Mongo on production
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Download Carl data bundle
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p carl-bundle
+          gh release download carl-data --repo Davidmolo/Paddock_Parking --pattern "carl-data.tgz" --dir carl-bundle
+          tar -xzf carl-bundle/carl-data.tgz -C carl-bundle
+          ls -la carl-bundle/data carl-bundle/uploads/carl | head -5
+          file_count=$(find carl-bundle/uploads/carl -type f | wc -l)
+          echo "Carl upload files in bundle: $file_count"
+          [[ "$file_count" -ge 100 ]] || exit 1
+
+      - name: Start ssh-agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.PADDOCK_PMS_SSH_KEY }}
+
+      - name: Upload to server and migrate Mongo
+        env:
+          HOST: ${{ secrets.PADDOCK_PMS_HOST }}
+          USER: ${{ secrets.PADDOCK_PMS_USER }}
+        run: |
+          RSYNC_SSH="ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30"
+          scp -o StrictHostKeyChecking=accept-new -o ConnectTimeout=120 \
+            carl-bundle/carl-data.tgz "${USER}@${HOST}:/tmp/carl-data.tgz"
+          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 "${USER}@${HOST}" bash -s <<'REMOTE'
+          set -euo pipefail
+          APP=/var/www/paddock-pms/apps/api
+          pm2 stop paddock-pms-api || true
+          mkdir -p "$APP/data" "$APP/uploads"
+          tar -xzf /tmp/carl-data.tgz -C "$APP"
+          rm -f /tmp/carl-data.tgz
+          cd "$APP"
+          pnpm install --frozen-lockfile --prod=false
+          pnpm run db:migrate-entities
+          pnpm run db:verify-carl
+          file_count=$(find "$APP/uploads/carl" -type f | wc -l)
+          echo "Carl files on server: $file_count"
+          [[ "$file_count" -ge 100 ]] || exit 1
+          pm2 start paddock-pms-api --update-env
+          pm2 save
+          ok=0
+          for _ in $(seq 1 25); do
+            if curl -fsS http://127.0.0.1:4040/health; then
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          [[ "$ok" -eq 1 ]] || exit 1
+          REMOTE

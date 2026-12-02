@@ -64,13 +64,25 @@ The live API reads **customers, lots, invoices, leases, payments, collections, b
    pnpm --filter @paddockparking/api run db:verify-carl
    ```
 
-2. Copy files + snapshot to EC2 (SSH key required):
+2. Copy **invoices + customer records (Mongo)** and **document files** (Photo ID, lease, ACH, insurance) to production:
+
+   **Option A — GitHub (no SSH on your laptop):**
 
    ```powershell
+   .\deploy\pack-carl-data.ps1
+   gh release upload carl-data deploy-artifacts/carl-data.tgz --repo Davidmolo/Paddock_Parking --clobber
+   ```
+
+   Then in GitHub: **Actions → Sync Carl data to EC2 → Run workflow**.
+
+   **Option B — SSH:**
+
+   ```powershell
+   $env:PADDOCK_PMS_SSH_KEY_FILE = "path\to\deploy-key.pem"
    .\deploy\sync-full-data-prod.ps1
    ```
 
-   That script uploads `runtime-state.json` and `uploads/carl/`, runs migrate on the server, and checks for **≥200 `carl-c-*` customers** in Mongo.
+   Both paths upload `runtime-state.json` and all of `uploads/carl/` (~690 PDFs/images), re-run `db:migrate-entities`, and verify **≥200 Carl customers** in Mongo.
 
 3. If Mongo was empty on first deploy, the API may have written **demo seed** only. On next boot, if `data/runtime-state.json` on the server contains Carl rows, the API **re-imports** them into Mongo automatically.
 
