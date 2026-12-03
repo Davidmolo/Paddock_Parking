@@ -1,5 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { uploadsRoot } from '../storage/uploads-root.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response, NextFunction } from 'express';
 import type { DataStoreService } from '../data/data-store.service.js';
@@ -9,13 +10,13 @@ export function registerCarlUploadGuard(
   app: NestExpressApplication,
   store: DataStoreService,
 ) {
-  const uploadsRoot = join(process.cwd(), 'uploads');
+  const uploadsDir = uploadsRoot();
   const stateFile = join(process.cwd(), 'data', 'runtime-state.json');
-  let allow = buildCarlUploadAllowlist(store.customers, uploadsRoot);
+  let allow = buildCarlUploadAllowlist(store.customers, uploadsDir);
   let lastMtime = existsSync(stateFile) ? statSync(stateFile).mtimeMs : 0;
 
   const regen = () => {
-    allow = buildCarlUploadAllowlist(store.customers, uploadsRoot);
+    allow = buildCarlUploadAllowlist(store.customers, uploadsDir);
     if (existsSync(stateFile)) lastMtime = statSync(stateFile).mtimeMs;
   };
 

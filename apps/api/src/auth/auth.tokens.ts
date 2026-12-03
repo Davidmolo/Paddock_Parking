@@ -12,5 +12,5 @@ function jwtSecret(): string {
 
 export const jwtModuleOptions = () => ({
   secret: jwtSecret(),
-  signOptions: { expiresIn: '12h' as const },
+  signOptions: { expiresIn: '1d' as const },
 });

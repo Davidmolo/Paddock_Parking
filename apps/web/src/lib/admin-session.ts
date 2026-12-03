@@ -1,0 +1,1 @@
+export const PENDING_MODAL_SESSION_KEY = "pp_pending_modal";

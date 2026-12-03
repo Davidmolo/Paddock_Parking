@@ -1,17 +1,19 @@
 import type { Invoice } from "@/lib/api";
 
-/** Newest first = recent PMS/QB activity, not only due date. */
+function parseDay(iso?: string) {
+  if (!iso?.trim()) return 0;
+  const t = Date.parse(`${iso.trim()}T12:00:00`);
+  return Number.isNaN(t) ? 0 : t;
+}
+
+/** Newest first = last sync/PMS touch, then QB update, then invoice date (not due date). */
 export function invoiceActivityTime(invoice: Invoice) {
-  const activity = invoice.pmsUpdatedAt || invoice.qbLastUpdatedAt;
-  if (activity) {
-    const t = Date.parse(activity);
+  for (const iso of [invoice.pmsUpdatedAt, invoice.qbLastUpdatedAt]) {
+    if (!iso?.trim()) continue;
+    const t = Date.parse(iso);
     if (!Number.isNaN(t)) return t;
   }
-  const issued = invoice.issuedAt
-    ? Date.parse(`${invoice.issuedAt}T12:00:00`)
-    : 0;
-  const due = invoice.dueDate
-    ? Date.parse(`${invoice.dueDate}T12:00:00`)
-    : 0;
-  return Math.max(issued, due);
+  const issued = parseDay(invoice.issuedAt);
+  if (issued) return issued;
+  return parseDay(invoice.dueDate);
 }

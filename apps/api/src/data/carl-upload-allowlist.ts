@@ -9,6 +9,8 @@ export function buildCarlUploadAllowlist(
   const allow = new Set<string>();
   for (const customer of customers) {
     for (const doc of customer.documents) {
+      const stored = doc.storagePath?.trim().replace(/\\/g, '/');
+      if (stored?.startsWith('carl/')) allow.add(stored);
       const path = presentCarlDocument(doc, uploadsRoot, customer.name)
         .storagePath?.trim();
       if (path) allow.add(path.replace(/\\/g, '/'));

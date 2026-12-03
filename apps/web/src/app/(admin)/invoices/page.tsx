@@ -74,57 +74,6 @@ export default function InvoicesPage() {
     staleTime: 60_000,
   });
 
-  const qbSync = useMutation({
-    mutationFn: () =>
-      endpoints.quickBooksSync(
-        propertyId && propertyId !== "all" ? propertyId : undefined,
-      ),
-    onSuccess: (result) => {
-      const errLine = result.errors?.map((e) => e.error).filter(Boolean).join(" ");
-      if (errLine) {
-        setQbMsg("");
-        setQbErr(errLine);
-      } else {
-        setQbErr("");
-        setQbMsg(result.summary || "Sync complete");
-      }
-      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      void queryClient.invalidateQueries({ queryKey: ["quickbooks-status"] });
-    },
-    onError: (err: unknown) => {
-      setQbMsg("");
-      setQbErr(
-        err instanceof Error ? err.message : "QuickBooks sync failed",
-      );
-    },
-  });
-
-  const qbPush = useMutation({
-    mutationFn: () =>
-      endpoints.quickBooksPushPending(
-        propertyId && propertyId !== "all" ? propertyId : undefined,
-      ),
-    onSuccess: (result) => {
-      setQbErr("");
-      setQbMsg(
-        text.admin.invoicesPushPendingSummary(
-          result.pushed,
-          result.attempted,
-        ),
-      );
-      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      void queryClient.invalidateQueries({ queryKey: ["quickbooks-status"] });
-    },
-    onError: (err: unknown) => {
-      setQbMsg("");
-      setQbErr(
-        err instanceof Error ? err.message : "QuickBooks push failed",
-      );
-    },
-  });
-
-  const qbBusy = qbSync.isPending || qbPush.isPending;
-
   const qbConnected = Boolean(qbStatus.data?.connected);
   const qbEnv = qbStatus.data?.environment ?? "sandbox";
   const qbSummary = qbStatus.data?.lastSyncSummary ?? "";
@@ -189,6 +138,61 @@ export default function InvoicesPage() {
   }, [data, method, status, search, sort]);
 
   const paging = usePagination(rows);
+
+  const invalidateInvoices = () => {
+    paging.setPage(1);
+    void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+    void queryClient.invalidateQueries({ queryKey: ["quickbooks-status"] });
+  };
+
+  const qbSync = useMutation({
+    mutationFn: () =>
+      endpoints.quickBooksSync(
+        propertyId && propertyId !== "all" ? propertyId : undefined,
+      ),
+    onSuccess: (result) => {
+      const errLine = result.errors?.map((e) => e.error).filter(Boolean).join(" ");
+      if (errLine) {
+        setQbMsg("");
+        setQbErr(errLine);
+      } else {
+        setQbErr("");
+        setQbMsg(result.summary || "Sync complete");
+        invalidateInvoices();
+      }
+    },
+    onError: (err: unknown) => {
+      setQbMsg("");
+      setQbErr(
+        err instanceof Error ? err.message : "QuickBooks sync failed",
+      );
+    },
+  });
+
+  const qbPush = useMutation({
+    mutationFn: () =>
+      endpoints.quickBooksPushPending(
+        propertyId && propertyId !== "all" ? propertyId : undefined,
+      ),
+    onSuccess: (result) => {
+      setQbErr("");
+      setQbMsg(
+        text.admin.invoicesPushPendingSummary(
+          result.pushed,
+          result.attempted,
+        ),
+      );
+      invalidateInvoices();
+    },
+    onError: (err: unknown) => {
+      setQbMsg("");
+      setQbErr(
+        err instanceof Error ? err.message : "QuickBooks push failed",
+      );
+    },
+  });
+
+  const qbBusy = qbSync.isPending || qbPush.isPending;
 
   const canClear =
     method !== "all" ||

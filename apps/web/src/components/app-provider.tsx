@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { PENDING_MODAL_SESSION_KEY } from "@/lib/admin-session";
 import { endpoints, type AuthUser, type Property } from "@/lib/api";
 import { isBookablePropertyId, LIVE_PROPERTY_ORDER } from "@/lib/yards";
 
@@ -75,6 +76,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         localStorage.removeItem("pp_token");
+        sessionStorage.removeItem(PENDING_MODAL_SESSION_KEY);
         setToken(null);
         setUserState(null);
       } finally {
@@ -105,6 +107,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const res = await endpoints.login({ username, password });
+    sessionStorage.removeItem(PENDING_MODAL_SESSION_KEY);
     localStorage.setItem("pp_token", res.token);
     setToken(res.token);
     setUserState(res.user);
@@ -113,6 +116,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    sessionStorage.removeItem(PENDING_MODAL_SESSION_KEY);
     localStorage.removeItem("pp_token");
     setToken(null);
     setUserState(null);

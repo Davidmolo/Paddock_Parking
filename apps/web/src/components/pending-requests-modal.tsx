@@ -9,9 +9,8 @@ import { text } from "@/constants/text";
 import { queryKeys } from "@/lib/prefetch";
 import { useApp } from "@/components/app-provider";
 import { Button } from "@/components/ui/button";
+import { PENDING_MODAL_SESSION_KEY } from "@/lib/admin-session";
 import { cn } from "@/lib/utils";
-
-const SESSION_KEY = "pp_pending_modal";
 
 export function PendingRequestsModal() {
   const { propertyId, user } = useApp();
@@ -31,8 +30,8 @@ export function PendingRequestsModal() {
 
   useEffect(() => {
     if (!user || pending.length === 0) return;
-    if (sessionStorage.getItem(SESSION_KEY) === "1") return;
-    sessionStorage.setItem(SESSION_KEY, "1");
+    if (sessionStorage.getItem(PENDING_MODAL_SESSION_KEY) === "1") return;
+    sessionStorage.setItem(PENDING_MODAL_SESSION_KEY, "1");
     setOpen(true);
     void endpoints.sendPendingDigest();
   }, [user, pending.length]);

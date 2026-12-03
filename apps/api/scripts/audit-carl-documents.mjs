@@ -8,12 +8,13 @@ import {
   carlDocumentIntent,
   carlPdfFitsDoc,
 } from "./carl-document-files.mjs";
+import { uploadsRoot as resolveUploadsRoot } from "./lib/uploads-root.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const state = JSON.parse(
   readFileSync(join(root, "data", "runtime-state.json"), "utf8"),
 );
-const uploadsRoot = join(root, "uploads");
+const uploadsRoot = resolveUploadsRoot(root);
 
 let verified = 0;
 let missingFile = 0;

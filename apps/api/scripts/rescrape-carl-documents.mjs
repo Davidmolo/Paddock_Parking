@@ -18,10 +18,11 @@ import {
   carlStoragePath,
   isPhotoIdHint,
 } from "./carl-document-files.mjs";
+import { uploadsRoot as resolveUploadsRoot } from "./lib/uploads-root.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const stateFile = join(root, "data", "runtime-state.json");
-const uploadsRoot = join(root, "uploads");
+const uploadsRoot = resolveUploadsRoot(root);
 const logs = "C:/Users/123/.cursor/browser-logs";
 
 const scrapeFiles = process.argv.slice(2);

@@ -14,11 +14,12 @@ import { fileURLToPath } from "node:url";
 import {
   carlPdfFitsDoc,
 } from "./carl-document-files.mjs";
+import { uploadsRoot } from "./lib/uploads-root.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const stateFile = join(root, "data", "runtime-state.json");
 const exportDir = join(root, "data", "carl-export");
-const uploadRoot = join(root, "uploads");
+const uploadRoot = uploadsRoot(root);
 
 const PROP = {
   "Paddock 16": "prop-16",

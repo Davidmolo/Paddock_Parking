@@ -15,7 +15,7 @@ type QbInvoice = {
   Balance?: number;
   CustomerRef?: { value?: string; name?: string };
   BillEmail?: { Address?: string };
-  MetaData?: { LastUpdatedTime?: string };
+  MetaData?: { LastUpdatedTime?: string; CreateTime?: string };
 };
 
 export type QuickBooksSyncResult = {
@@ -128,6 +128,7 @@ export async function syncInvoicesForConnection(
     const number = String(inv.DocNumber || `QB-${qbId}`).trim();
     const status = mapInvoiceStatus(balance, amount, dueDate);
     const qbLastUpdatedAt = inv.MetaData?.LastUpdatedTime?.trim();
+    const syncedAt = new Date().toISOString();
 
     const existing = store.invoices.find((i) => i.quickbooksId === qbId);
     const pmsOwned = existing && !existing.id.startsWith('qb-inv-');
@@ -140,17 +141,13 @@ export async function syncInvoicesForConnection(
         status,
         amount,
         qbLastUpdatedAt: qbLastUpdatedAt || existing.qbLastUpdatedAt,
-        ...(touchActivity
-          ? { pmsUpdatedAt: new Date().toISOString() }
-          : {}),
+        ...(touchActivity ? { pmsUpdatedAt: syncedAt } : {}),
       });
       updated += 1;
       continue;
     }
 
-    const touchActivity =
-      !existing ||
-      (qbLastUpdatedAt && qbLastUpdatedAt !== existing.qbLastUpdatedAt);
+    const isNew = !existing;
 
     const row: Invoice = {
       id: existing?.id ?? `qb-inv-${qbId}`,
@@ -164,11 +161,11 @@ export async function syncInvoicesForConnection(
       dueDate,
       issuedAt,
       qbLastUpdatedAt,
-      ...(touchActivity
-        ? { pmsUpdatedAt: new Date().toISOString() }
-        : existing?.pmsUpdatedAt
-          ? { pmsUpdatedAt: existing.pmsUpdatedAt }
-          : {}),
+      pmsUpdatedAt: isNew
+        ? syncedAt
+        : qbLastUpdatedAt && qbLastUpdatedAt !== existing.qbLastUpdatedAt
+          ? syncedAt
+          : existing.pmsUpdatedAt ?? syncedAt,
     };
 
     const result = store.upsertQuickBooksInvoice(row);

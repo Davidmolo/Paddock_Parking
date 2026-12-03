@@ -82,6 +82,11 @@ Repo: `Davidmolo/Paddock_Parking` → Settings → Secrets → Actions:
 | `PADDOCK_SMTP_HOST` / `PADDOCK_SMTP_PORT` / `PADDOCK_SMTP_USER` / `PADDOCK_SMTP_PASS` | Outbound mail |
 | `PADDOCK_MAIL_FROM` | From header for notifications |
 | `PADDOCK_OPS_DIGEST_EMAIL` | Ops digest recipient |
+| `PADDOCK_S3_DOCUMENTS_BUCKET` | S3 bucket for Carl / customer PDFs (e.g. `phoenix-pms`) |
+| `PADDOCK_AWS_REGION` | Bucket region (e.g. `us-east-2`) |
+| `PADDOCK_AWS_ACCESS_KEY_ID` | IAM user key (omit on EC2 if instance role has S3) |
+| `PADDOCK_AWS_SECRET_ACCESS_KEY` | IAM user secret (pair with key above) |
+| `PADDOCK_S3_DOCUMENTS_PREFIX` | Optional object prefix inside bucket (empty = root) |
 
 Trigger: push to `main`, or **Actions → Deploy Paddock PMS**.
 

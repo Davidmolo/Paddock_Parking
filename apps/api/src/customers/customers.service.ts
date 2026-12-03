@@ -5,7 +5,6 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sendManualInvoiceEmail, sendPortalInviteEmail } from '../mail/send-portal-invite.js';
 import { DataStoreService } from '../data/data-store.service.js';
@@ -22,10 +21,12 @@ import type { UploadDocumentDto } from './dto/upload-document.dto.js';
 import { readCoi, type ReadCoi } from './read-coi.js';
 import { formatStreetCity } from '../data/property-display.js';
 import { presentCarlDocument } from '../data/carl-present-document.js';
+import { putDocument } from '../storage/document-store.js';
+import { uploadsRoot } from '../storage/uploads-root.js';
 
 @Injectable()
 export class CustomersService {
-  private readonly uploadsRoot = join(process.cwd(), 'uploads');
+  private readonly uploadsDir = uploadsRoot();
 
   constructor(private readonly store: DataStoreService) {}
 
@@ -33,7 +34,7 @@ export class CustomersService {
     doc: CustomerDocument,
     customerName = '',
   ): CustomerDocument {
-    return presentCarlDocument(doc, this.uploadsRoot, customerName);
+    return presentCarlDocument(doc, this.uploadsDir, customerName);
   }
 
   findAll(propertyId?: string, q?: string, archive?: string) {
@@ -892,9 +893,7 @@ export class CustomersService {
     const safeName = dto.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
     const id = `d${Date.now()}`;
     const storageName = `${customerId}_${id}_${safeName}`;
-    const uploadsDir = join(process.cwd(), 'uploads');
-    mkdirSync(uploadsDir, { recursive: true });
-    writeFileSync(join(uploadsDir, storageName), buffer);
+    await putDocument(storageName, buffer);
 
     const propertyId =
       dto.kind === 'lease' ? dto.propertyId?.trim() || customer.propertyId : undefined;

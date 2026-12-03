@@ -18,7 +18,17 @@ if (-not $ServerHost -or -not $User) {
 }
 
 $state = Join-Path $RepoRoot "apps\api\data\runtime-state.json"
-$uploads = Join-Path $RepoRoot "apps\api\uploads\carl"
+$apiEnv = Join-Path $RepoRoot "apps\api\.env"
+$uploadsRoot = Join-Path $RepoRoot "apps\api\uploads"
+if (Test-Path $apiEnv) {
+  foreach ($line in Get-Content $apiEnv) {
+    if ($line -match '^\s*UPLOADS_DIR=(.+)$') {
+      $uploadsRoot = $Matches[1].Trim()
+      break
+    }
+  }
+}
+$uploads = Join-Path $uploadsRoot "carl"
 if (-not (Test-Path $state)) {
   Write-Error "Missing $state — run Carl import locally first."
   exit 1

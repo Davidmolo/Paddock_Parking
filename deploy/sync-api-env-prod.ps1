@@ -22,7 +22,10 @@ $prefixes = @(
   "SMTP_",
   "MAIL_FROM",
   "OPS_DIGEST_EMAIL",
-  "QUICKBOOKS_"
+  "QUICKBOOKS_",
+  "S3_",
+  "AWS_",
+  "UPLOADS_DIR"
 )
 
 if (-not $ServerHost -or -not $User) {
@@ -48,6 +51,7 @@ foreach ($raw in Get-Content $localEnv) {
   }
   if (-not $keep) { continue }
   if ($name -eq "QUICKBOOKS_REDIRECT_URI") { $val = $ProdRedirect }
+  if ($name -eq "UPLOADS_DIR") { $val = "/var/www/paddock-pms/storage/uploads" }
   if ($name -eq "DB_URI" -and -not $val) {
     Write-Error "DB_URI is empty in local .env — required for live Mongo."
     exit 1
@@ -74,7 +78,7 @@ $sshArgs = @("-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=30"
 if ($Key) { $sshArgs = @("-i", $Key) + $sshArgs }
 $target = "${User}@${ServerHost}"
 
-Write-Host "Uploading API env fragment (Mongo, JWT, mail, QuickBooks)..."
+Write-Host "Uploading API env fragment (Mongo, JWT, S3, mail, QuickBooks)..."
 scp @sshArgs $frag "${target}:/tmp/paddock-api.env"
 
 $remote = @'
@@ -84,7 +88,7 @@ mkdir -p "$(dirname "$ENV_FILE")"
 touch "$ENV_FILE"
 cp "$ENV_FILE" "${ENV_FILE}.bak.$(date +%Y%m%d%H%M%S)"
 new="${ENV_FILE}.new"
-grep -v "^DB_URI=" "$ENV_FILE" | grep -v "^JWT_SECRET=" | grep -v "^CORS_ORIGIN=" | grep -v "^APP_URL=" | grep -v "^STAFF_WEB_URL=" | grep -v "^SMTP_" | grep -v "^MAIL_FROM=" | grep -v "^OPS_DIGEST_EMAIL=" | grep -v "^QUICKBOOKS_" | grep -v "^PORT=" | grep -v "^NODE_ENV=" > "$new" || true
+grep -v "^DB_URI=" "$ENV_FILE" | grep -v "^JWT_SECRET=" | grep -v "^CORS_ORIGIN=" | grep -v "^APP_URL=" | grep -v "^STAFF_WEB_URL=" | grep -v "^SMTP_" | grep -v "^MAIL_FROM=" | grep -v "^OPS_DIGEST_EMAIL=" | grep -v "^QUICKBOOKS_" | grep -v "^S3_" | grep -v "^AWS_" | grep -v "^UPLOADS_DIR=" | grep -v "^PORT=" | grep -v "^NODE_ENV=" > "$new" || true
 cat /tmp/paddock-api.env >> "$new"
 {
   echo "PORT=4040"

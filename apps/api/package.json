@@ -28,9 +28,11 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "db:migrate-runtime": "node scripts/migrate-runtime-to-mongo.mjs",
     "db:migrate-entities": "node scripts/migrate-blob-to-entities.mjs",
-    "db:verify-carl": "node scripts/db-verify-carl.mjs"
+    "db:verify-carl": "node scripts/db-verify-carl.mjs",
+    "docs:sync-s3": "node scripts/sync-carl-uploads-to-s3.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
     "@nestjs/common": "^12.0.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/jwt": "^12.0.5",

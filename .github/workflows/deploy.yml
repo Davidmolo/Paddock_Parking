@@ -80,7 +80,7 @@ jobs:
             -e "$RSYNC_SSH" \
             ./ "${USER}@${HOST}:/var/www/paddock-pms/"
 
-      - name: Sync production API env (MongoDB, JWT, QuickBooks, mail)
+      - name: Sync production API env (MongoDB, JWT, S3, QuickBooks, mail)
         env:
           HOST: ${{ secrets.PADDOCK_PMS_HOST }}
           USER: ${{ secrets.PADDOCK_PMS_USER }}
@@ -105,6 +105,12 @@ jobs:
             echo "SMTP_PASS=${{ secrets.PADDOCK_SMTP_PASS }}"
             echo "MAIL_FROM=${{ secrets.PADDOCK_MAIL_FROM }}"
             echo "OPS_DIGEST_EMAIL=${{ secrets.PADDOCK_OPS_DIGEST_EMAIL }}"
+            echo "S3_DOCUMENTS_BUCKET=${{ secrets.PADDOCK_S3_DOCUMENTS_BUCKET }}"
+            echo "AWS_REGION=${{ secrets.PADDOCK_AWS_REGION }}"
+            echo "AWS_ACCESS_KEY_ID=${{ secrets.PADDOCK_AWS_ACCESS_KEY_ID }}"
+            echo "AWS_SECRET_ACCESS_KEY=${{ secrets.PADDOCK_AWS_SECRET_ACCESS_KEY }}"
+            echo "S3_DOCUMENTS_PREFIX=${{ secrets.PADDOCK_S3_DOCUMENTS_PREFIX }}"
+            echo "UPLOADS_DIR=/var/www/paddock-pms/storage/uploads"
             echo "PORT=4040"
             echo "NODE_ENV=production"
           } > /tmp/paddock-api.env
@@ -117,7 +123,7 @@ jobs:
           touch "$ENV_FILE"
           cp "$ENV_FILE" "${ENV_FILE}.bak.$(date +%Y%m%d%H%M%S)" || true
           new="${ENV_FILE}.new"
-          grep -v "^DB_URI=" "$ENV_FILE" | grep -v "^JWT_SECRET=" | grep -v "^CORS_ORIGIN=" | grep -v "^APP_URL=" | grep -v "^STAFF_WEB_URL=" | grep -v "^QUICKBOOKS_" | grep -v "^SMTP_" | grep -v "^MAIL_FROM=" | grep -v "^OPS_DIGEST_EMAIL=" | grep -v "^PORT=" | grep -v "^NODE_ENV=" > "$new" || true
+          grep -v "^DB_URI=" "$ENV_FILE" | grep -v "^JWT_SECRET=" | grep -v "^CORS_ORIGIN=" | grep -v "^APP_URL=" | grep -v "^STAFF_WEB_URL=" | grep -v "^QUICKBOOKS_" | grep -v "^SMTP_" | grep -v "^MAIL_FROM=" | grep -v "^OPS_DIGEST_EMAIL=" | grep -v "^S3_" | grep -v "^AWS_" | grep -v "^UPLOADS_DIR=" | grep -v "^PORT=" | grep -v "^NODE_ENV=" > "$new" || true
           cat /tmp/paddock-api.env >> "$new"
           mv "$new" "$ENV_FILE"
           chmod 600 "$ENV_FILE"

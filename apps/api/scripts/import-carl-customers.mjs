@@ -22,8 +22,10 @@ import {
   carlStoragePath,
   isPhotoIdHint,
 } from "./carl-document-files.mjs";
+import { uploadsRoot as resolveUploadsRoot } from "./lib/uploads-root.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const carlUploads = resolveUploadsRoot(root);
 const stateFile = join(root, "data", "runtime-state.json");
 const planFile = join(root, "src", "data", "site-plan-lots.ts");
 const logs = "C:/Users/123/.cursor/browser-logs";
@@ -142,7 +144,7 @@ function copyCarlExport(carlId, storagePath) {
   const folder = join(exportDir, "files", carlId);
   const direct = join(folder, fileName);
   if (existsSync(direct)) {
-    const full = join(root, "uploads", storagePath);
+    const full = join(carlUploads, storagePath);
     mkdirSync(dirname(full), { recursive: true });
     copyFileSync(direct, full);
     return true;
@@ -153,7 +155,7 @@ function copyCarlExport(carlId, storagePath) {
     entries.find((name) => name === fileName) ||
     entries.find((name) => norm(name) === norm(fileName));
   if (!hit) return false;
-  const full = join(root, "uploads", storagePath);
+  const full = join(carlUploads, storagePath);
   mkdirSync(dirname(full), { recursive: true });
   copyFileSync(join(folder, hit), full);
   return true;
@@ -167,7 +169,7 @@ function storeCarlPdf(buf, full, kind, labelName) {
 }
 
 async function saveFile(href, storagePath, carlId, kind, labelName) {
-  const full = join(root, "uploads", storagePath);
+  const full = join(carlUploads, storagePath);
   if (href) {
     try {
       const res = await fetch(href);

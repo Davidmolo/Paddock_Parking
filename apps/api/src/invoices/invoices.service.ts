@@ -39,10 +39,10 @@ export class InvoicesService {
       list = list.filter((i) => i.status === status);
     }
     const rows = list.map((invoice) => this.enrich(invoice));
-    if (collectionMethod) {
-      return rows.filter((r) => r.collectionMethod === collectionMethod);
-    }
-    return rows;
+    const filtered = collectionMethod
+      ? rows.filter((r) => r.collectionMethod === collectionMethod)
+      : rows;
+    return filtered.sort((a, b) => invoiceRecency(b) - invoiceRecency(a));
   }
 
   private enrich(invoice: Invoice): InvoiceRow {
@@ -125,4 +125,21 @@ export class InvoicesService {
       qbSync,
     };
   }
+}
+
+function invoiceRecency(invoice: Invoice) {
+  for (const iso of [invoice.pmsUpdatedAt, invoice.qbLastUpdatedAt]) {
+    if (!iso?.trim()) continue;
+    const t = Date.parse(iso);
+    if (!Number.isNaN(t)) return t;
+  }
+  const issued = parseInvoiceDay(invoice.issuedAt);
+  if (issued) return issued;
+  return parseInvoiceDay(invoice.dueDate);
+}
+
+function parseInvoiceDay(iso?: string) {
+  if (!iso?.trim()) return 0;
+  const t = Date.parse(`${iso.trim()}T12:00:00`);
+  return Number.isNaN(t) ? 0 : t;
 }

@@ -16,7 +16,6 @@ import { PageTransition, Stagger, StaggerItem } from "@/components/ui/motion";
 import { Card, CardBody } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn, formatCurrency } from "@/lib/utils";
 import { text } from "@/constants/text";
@@ -54,7 +53,6 @@ const PAYMENT_STATUS: Record<
 
 type PaymentFilter = "all" | CustomerSummary["paymentStatus"];
 type GapFilter = "all" | "has_gaps" | "coi" | "plates" | "lease" | "clear";
-type ListView = "active" | "archive";
 type LotFilter = "all" | "assigned" | "unassigned";
 type StartFilter = "all" | "30d" | "90d" | "6m" | "1y" | "older";
 type AddedFilter = "all" | "30d" | "90d" | "6m" | "older";
@@ -121,22 +119,16 @@ export default function CustomersPage() {
   const [q, setQ] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
   const [gapFilter, setGapFilter] = useState<GapFilter>("all");
-  const [listView, setListView] = useState<ListView>("active");
   const [lotFilter, setLotFilter] = useState<LotFilter>("all");
   const [startFilter, setStartFilter] = useState<StartFilter>("all");
   const [addedFilter, setAddedFilter] = useState<AddedFilter>("all");
 
   const { data, isPending } = useQuery({
-    queryKey: queryKeys.customers(
-      propertyId,
-      q,
-      listView === "archive" ? "archive" : "active",
-    ),
+    queryKey: queryKeys.customers(propertyId, q, "active"),
     queryFn: () =>
       endpoints.customers({
         propertyId: propertyParam(propertyId),
         q: q || undefined,
-        archive: listView === "archive" ? "only" : undefined,
       }),
   });
 
@@ -240,22 +232,7 @@ export default function CustomersPage() {
     <PageTransition>
       <PageHeader
         title="Customers"
-        subtitle={
-          listView === "archive"
-            ? "Inactive records from Carl — kept for history and future outreach."
-            : "Active tenants and accounts. Newest first."
-        }
-      />
-
-      <Segmented
-        className="mb-4 max-w-xs"
-        ariaLabel={text.admin.customersListAria}
-        value={listView}
-        onChange={(value) => setListView(value as ListView)}
-        options={[
-          { value: "active", label: text.admin.customersActive },
-          { value: "archive", label: text.admin.customersArchive },
-        ]}
+        subtitle="Active tenants and accounts. Newest first."
       />
 
       <div className="mb-3 grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">

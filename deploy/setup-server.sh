@@ -19,6 +19,7 @@ else
 fi
 
 mkdir -p "${APP_ROOT}/apps/api" "${APP_ROOT}/apps/web" "${APP_ROOT}/logs" "${APP_ROOT}/deploy"
+mkdir -p "${APP_ROOT}/storage/uploads"
 
 # Nginx template (not enabled until domain is set)
 if [[ -f "${APP_ROOT}/deploy/nginx.paddock-pms.conf" ]]; then
