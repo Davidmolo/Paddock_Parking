@@ -20,7 +20,7 @@ import type { UpsertCoiDto } from './dto/upsert-coi.dto.js';
 import type { UploadDocumentDto } from './dto/upload-document.dto.js';
 import { readCoi, type ReadCoi } from './read-coi.js';
 import { formatStreetCity } from '../data/property-display.js';
-import { presentCarlDocument } from '../data/carl-present-document.js';
+import { presentCarlDocumentAsync } from '../data/carl-present-document.js';
 import { putDocument } from '../storage/document-store.js';
 import { uploadsRoot } from '../storage/uploads-root.js';
 
@@ -30,11 +30,11 @@ export class CustomersService {
 
   constructor(private readonly store: DataStoreService) {}
 
-  private presentDocument(
+  private async presentDocument(
     doc: CustomerDocument,
     customerName = '',
-  ): CustomerDocument {
-    return presentCarlDocument(doc, this.uploadsDir, customerName);
+  ): Promise<CustomerDocument> {
+    return presentCarlDocumentAsync(doc, this.uploadsDir, customerName);
   }
 
   findAll(propertyId?: string, q?: string, archive?: string) {
@@ -69,7 +69,7 @@ export class CustomersService {
     return list.map((c) => this.summary(c));
   }
 
-  findOne(id: string) {
+  async findOne(id: string) {
     const customer = this.store.customers.find((c) => c.id === id);
     if (!customer) {
       throw new NotFoundException(`Customer ${id} not found`);
@@ -147,7 +147,7 @@ export class CustomersService {
     };
   }
 
-  portalHome(email: string) {
+  async portalHome(email: string) {
     const normalized = email.trim().toLowerCase();
     if (!normalized.includes('@')) {
       throw new BadRequestException('Email is required.');
@@ -251,18 +251,20 @@ export class CustomersService {
           this.store.properties.find((item) => item.id === lot.propertyId)?.name ??
           '',
       })),
-      documents: customer.documents.map((doc) => {
-        const row = this.presentDocument(doc, customer.name);
-        return {
-          id: row.id,
-          name: row.name,
-          kind: row.kind,
-          uploadedAt: row.uploadedAt,
-          storagePath: row.storagePath ?? '',
-          propertyId: row.propertyId ?? '',
-        };
-      }),
-      yards: this.portalYards(customer),
+      documents: await Promise.all(
+        customer.documents.map(async (doc) => {
+          const row = await this.presentDocument(doc, customer.name);
+          return {
+            id: row.id,
+            name: row.name,
+            kind: row.kind,
+            uploadedAt: row.uploadedAt,
+            storagePath: row.storagePath ?? '',
+            propertyId: row.propertyId ?? '',
+          };
+        }),
+      ),
+      yards: await this.portalYards(customer),
       payments: this.customerPayments(customer.id),
       owedPlates: (booking?.vehicles ?? []).flatMap((vehicle, index) =>
         vehicle.submitLater || !vehicle.licensePlate.trim()
@@ -464,7 +466,7 @@ export class CustomersService {
     return this.portalHome(customer.email);
   }
 
-  setBilling(id: string, body: { autoPull?: boolean; payMethod?: 'card' | 'ach' }) {
+  async setBilling(id: string, body: { autoPull?: boolean; payMethod?: 'card' | 'ach' }) {
     const customer = this.store.customers.find((item) => item.id === id);
     if (!customer) throw new NotFoundException(`Customer ${id} not found`);
     const booking = this.store.bookings.find((item) => item.customerId === customer.id);
@@ -481,7 +483,7 @@ export class CustomersService {
     return this.detail(customer);
   }
 
-  setUtilities(
+  async setUtilities(
     id: string,
     body: { usesElectricity?: boolean; usesWater?: boolean; utilityRate?: number },
   ) {
@@ -582,7 +584,7 @@ export class CustomersService {
     return this.portalHome(customer.email);
   }
 
-  markAchAuth(
+  async markAchAuth(
     id: string,
     body: { onFile?: boolean; source?: 'signup' | 'portal_form' | 'staff' },
   ) {
@@ -728,7 +730,7 @@ export class CustomersService {
     return customer;
   }
 
-  private portalYards(customer: Customer) {
+  private async portalYards(customer: Customer) {
     const leases = this.store.leases.filter(
       (item) => item.direction === 'tenant' && item.customerId === customer.id,
     );
@@ -743,7 +745,7 @@ export class CustomersService {
           .map((lot) => lot.propertyId),
       ]),
     ].filter(Boolean);
-    return propertyIds.map((propertyId) => {
+    return Promise.all(propertyIds.map(async (propertyId) => {
       const property = this.store.properties.find((item) => item.id === propertyId);
       const lease = leases.find((item) => item.propertyId === propertyId);
       const lots = this.store.lots.filter(
@@ -770,19 +772,21 @@ export class CustomersService {
         startDate:
           lease?.startDate ??
           (propertyId === customer.propertyId ? customer.leaseStart : ''),
-        documents: customer.documents
-          .filter(
-            (doc) =>
-              doc.kind === 'lease' &&
-              (doc.propertyId === propertyId ||
-                (!doc.propertyId && propertyId === customer.propertyId)),
-          )
-          .map((doc) =>
-            this.presentDocument(
-              { ...doc, propertyId: doc.propertyId ?? propertyId },
-              customer.name,
+        documents: await Promise.all(
+          customer.documents
+            .filter(
+              (doc) =>
+                doc.kind === 'lease' &&
+                (doc.propertyId === propertyId ||
+                  (!doc.propertyId && propertyId === customer.propertyId)),
+            )
+            .map((doc) =>
+              this.presentDocument(
+                { ...doc, propertyId: doc.propertyId ?? propertyId },
+                customer.name,
+              ),
             ),
-          ),
+        ),
         signedLease: booking
           ? {
               lesseeName: booking.lesseeName ?? '',
@@ -793,7 +797,7 @@ export class CustomersService {
             }
           : null,
       };
-    });
+    }));
   }
 
   private portalBooking(customer: { id: string; email: string }) {
@@ -845,7 +849,7 @@ export class CustomersService {
     return quiet;
   }
 
-  upsertCertificate(customerId: string, dto: UpsertCoiDto) {
+  async upsertCertificate(customerId: string, dto: UpsertCoiDto) {
     const customer = this.store.customers.find((c) => c.id === customerId);
     if (!customer) {
       throw new NotFoundException(`Customer ${customerId} not found`);
@@ -877,7 +881,7 @@ export class CustomersService {
       coi.propertyId = customer.propertyId;
     }
 
-    return this.detail(customer).certificate;
+    return (await this.detail(customer)).certificate;
   }
 
   async uploadDocument(customerId: string, dto: UploadDocumentDto) {
@@ -959,7 +963,7 @@ export class CustomersService {
     coi.propertyId = customer.propertyId;
   }
 
-  private detail(customer: (typeof this.store.customers)[number]) {
+  private async detail(customer: (typeof this.store.customers)[number]) {
     const property = this.store.properties.find(
       (p) => p.id === customer.propertyId,
     );
@@ -988,8 +992,10 @@ export class CustomersService {
 
     return {
       ...safe,
-      documents: customer.documents.map((doc) =>
-        this.presentDocument(doc, customer.name),
+      documents: await Promise.all(
+        customer.documents.map((doc) =>
+          this.presentDocument(doc, customer.name),
+        ),
       ),
       autoPull: bill.autoPull,
       payMethod: bill.payMethod,

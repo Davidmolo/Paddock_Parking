@@ -1,12 +1,14 @@
 import {
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import {
   createReadStream,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs';
@@ -65,13 +67,7 @@ export async function putDocument(
   );
 }
 
-export async function getDocumentBytes(
-  relativePath: string,
-): Promise<Buffer | null> {
-  const rel = relativePath.replace(/\\/g, '/');
-  const localFull = localDocumentPath(rel);
-  if (existsSync(localFull)) return readFileSync(localFull);
-
+async function fetchRemoteBytes(rel: string): Promise<Buffer | null> {
   if (!s3DocumentsEnabled()) return null;
   const res = await s3Client().send(
     new GetObjectCommand({
@@ -81,6 +77,73 @@ export async function getDocumentBytes(
   );
   const bytes = await res.Body?.transformToByteArray();
   return bytes?.length ? Buffer.from(bytes) : null;
+}
+
+/** Download from S3 into UPLOADS_DIR when missing locally (Carl verify + photo ID pairing). */
+export async function ensureLocalDocument(
+  relativePath: string,
+): Promise<boolean> {
+  const rel = relativePath.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!rel || rel.includes('..')) return false;
+  const localFull = localDocumentPath(rel);
+  if (existsSync(localFull)) return true;
+
+  const bytes = await fetchRemoteBytes(rel);
+  if (!bytes || bytes.length < 1) return false;
+  mkdirSync(dirname(localFull), { recursive: true });
+  writeFileSync(localFull, bytes);
+  return true;
+}
+
+function s3KeyToRelative(key: string): string {
+  const p = process.env.S3_DOCUMENTS_PREFIX?.trim().replace(/^\/+|\/+$/g, '');
+  if (p && key.startsWith(`${p}/`)) return key.slice(p.length + 1);
+  return key;
+}
+
+/** Pull all objects under carl/{tenantId}/ from S3 so resolve/verify can list the folder. */
+export async function hydrateCarlTenantFromS3(carlId: string): Promise<void> {
+  if (!s3DocumentsEnabled() || !carlId) return;
+  const tenantDir = localDocumentPath(`carl/${carlId}`);
+  if (existsSync(tenantDir)) {
+    try {
+      if (readdirSync(tenantDir).some((f) => !f.startsWith('.'))) return;
+    } catch {
+      /* refill */
+    }
+  }
+  const prefix = s3ObjectKey(`carl/${carlId}/`);
+  let token: string | undefined;
+  do {
+    const page = await s3Client().send(
+      new ListObjectsV2Command({
+        Bucket: s3Bucket(),
+        Prefix: prefix,
+        ContinuationToken: token,
+      }),
+    );
+    for (const item of page.Contents ?? []) {
+      const key = item.Key;
+      if (!key || key.endsWith('/')) continue;
+      const rel = s3KeyToRelative(key);
+      if (!rel) continue;
+      await ensureLocalDocument(rel);
+    }
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+}
+
+export async function getDocumentBytes(
+  relativePath: string,
+): Promise<Buffer | null> {
+  const rel = relativePath.replace(/\\/g, '/');
+  const localFull = localDocumentPath(rel);
+  if (existsSync(localFull)) return readFileSync(localFull);
+  const bytes = await fetchRemoteBytes(rel);
+  if (!bytes) return null;
+  mkdirSync(dirname(localFull), { recursive: true });
+  writeFileSync(localFull, bytes);
+  return bytes;
 }
 
 export function openLocalReadStream(relativePath: string) {
