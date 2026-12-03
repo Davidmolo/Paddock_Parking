@@ -20,7 +20,10 @@ import type { UpsertCoiDto } from './dto/upsert-coi.dto.js';
 import type { UploadDocumentDto } from './dto/upload-document.dto.js';
 import { readCoi, type ReadCoi } from './read-coi.js';
 import { formatStreetCity } from '../data/property-display.js';
-import { presentCarlDocumentAsync } from '../data/carl-present-document.js';
+import {
+  presentCarlDocumentAsync,
+  presentCarlDocumentsForCustomer,
+} from '../data/carl-present-document.js';
 import { putDocument } from '../storage/document-store.js';
 import { uploadsRoot } from '../storage/uploads-root.js';
 
@@ -251,19 +254,20 @@ export class CustomersService {
           this.store.properties.find((item) => item.id === lot.propertyId)?.name ??
           '',
       })),
-      documents: await Promise.all(
-        customer.documents.map(async (doc) => {
-          const row = await this.presentDocument(doc, customer.name);
-          return {
-            id: row.id,
-            name: row.name,
-            kind: row.kind,
-            uploadedAt: row.uploadedAt,
-            storagePath: row.storagePath ?? '',
-            propertyId: row.propertyId ?? '',
-          };
-        }),
-      ),
+      documents: (
+        await presentCarlDocumentsForCustomer(
+          customer.documents,
+          this.uploadsDir,
+          customer.name,
+        )
+      ).map((row) => ({
+        id: row.id,
+        name: row.name,
+        kind: row.kind,
+        uploadedAt: row.uploadedAt,
+        storagePath: row.storagePath ?? '',
+        propertyId: row.propertyId ?? '',
+      })),
       yards: await this.portalYards(customer),
       payments: this.customerPayments(customer.id),
       owedPlates: (booking?.vehicles ?? []).flatMap((vehicle, index) =>
@@ -992,10 +996,10 @@ export class CustomersService {
 
     return {
       ...safe,
-      documents: await Promise.all(
-        customer.documents.map((doc) =>
-          this.presentDocument(doc, customer.name),
-        ),
+      documents: await presentCarlDocumentsForCustomer(
+        customer.documents,
+        this.uploadsDir,
+        customer.name,
       ),
       autoPull: bill.autoPull,
       payMethod: bill.payMethod,

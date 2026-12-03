@@ -4,6 +4,8 @@ import type { CustomerDocument } from './seed.js';
 import {
   carlDocumentIntent,
   carlFilenameHints,
+  carlPathFitsDocument,
+  carlTenantIdFromDoc,
 } from './carl-document-verify.js';
 
 function decodeFile(name: string) {
@@ -51,40 +53,46 @@ function looseFileMatchesDoc(
 function pickTenantFile(
   files: string[],
   doc: Pick<CustomerDocument, 'id' | 'name' | 'kind' | 'storagePath'>,
+  uploadsRoot: string,
+  carlId: string,
 ) {
   const intent = carlDocumentIntent(doc);
   const want = doc.storagePath ? basename(doc.storagePath) : '';
+  const fit = (file: string) =>
+    carlPathFitsDocument(doc, uploadsRoot, `carl/${carlId}/${file}`);
+
   if (want) {
     const exact = files.find((f) => f === want || decodeFile(f) === want);
-    if (exact) return exact;
+    if (exact && fit(exact)) return exact;
   }
 
   if (intent === 'photo_id') {
     return (
-      files.find((f) => carlFilenameHints(f).image) ||
-      files.find((f) => isPhotoIdHint(f))
+      files.find((f) => (carlFilenameHints(f).image || isPhotoIdHint(f)) && fit(f)) ||
+      files.find((f) => fit(f) && (carlFilenameHints(f).image || isPhotoIdHint(f)))
     );
   }
   if (intent === 'lease') {
     return files.find(
       (f) =>
+        fit(f) &&
         carlFilenameHints(f).lease &&
         /\.pdf$/i.test(f) &&
         !isPhotoIdHint(f),
     );
   }
   if (intent === 'ach') {
-    return files.find((f) => carlFilenameHints(f).ach);
+    return files.find((f) => carlFilenameHints(f).ach && fit(f));
   }
   if (intent === 'insurance') {
-    return files.find((f) => carlFilenameHints(f).insurance);
+    return files.find((f) => carlFilenameHints(f).insurance && fit(f));
   }
 
   const hint = `${doc.name} ${doc.storagePath}`;
   if (isPhotoIdHint(hint)) {
-    return files.find((f) => isPhotoIdHint(f));
+    return files.find((f) => isPhotoIdHint(f) && fit(f));
   }
-  return undefined;
+  return files.find((f) => fit(f));
 }
 
 /** Map stored paths and Carl folder files to on-disk filenames. */
@@ -96,10 +104,11 @@ export function resolveCarlDocumentPath(
   uploadsRoot: string,
 ): string {
   const stored = doc.storagePath?.trim() ?? '';
-  const carlId = doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
+  const carlId = carlTenantIdFromDoc(doc);
   const intent = carlDocumentIntent(doc);
 
   if (stored && existsSync(join(uploadsRoot, stored))) {
+    if (carlPathFitsDocument(doc, uploadsRoot, stored)) return stored;
     if (
       intent === 'photo_id' &&
       !carlFilenameHints(basename(stored)).image &&
@@ -111,7 +120,8 @@ export function resolveCarlDocumentPath(
         const image = readdirSync(folder).find(
           (f) =>
             !f.startsWith('.') &&
-            (carlFilenameHints(f).image || isPhotoIdHint(f)),
+            (carlFilenameHints(f).image || isPhotoIdHint(f)) &&
+            carlPathFitsDocument(doc, uploadsRoot, `carl/${carlId}/${f}`),
         );
         if (image) return `carl/${carlId}/${image}`;
       }
@@ -122,19 +132,24 @@ export function resolveCarlDocumentPath(
         const image = readdirSync(folder).find(
           (f) =>
             !f.startsWith('.') &&
-            (carlFilenameHints(f).image || isPhotoIdHint(f)),
+            (carlFilenameHints(f).image || isPhotoIdHint(f)) &&
+            carlPathFitsDocument(doc, uploadsRoot, `carl/${carlId}/${f}`),
         );
         if (image) return `carl/${carlId}/${image}`;
       }
     }
-    return stored;
   }
 
   if (carlId && doc.sourceFileName?.trim()) {
     const srcName = doc.sourceFileName.trim();
     if (looseFileMatchesDoc(srcName, doc)) {
       const paired = `carl/${carlId}/${srcName}`;
-      if (existsSync(join(uploadsRoot, paired))) return paired;
+      if (
+        existsSync(join(uploadsRoot, paired)) &&
+        carlPathFitsDocument(doc, uploadsRoot, paired)
+      ) {
+        return paired;
+      }
     }
   }
 
@@ -142,7 +157,7 @@ export function resolveCarlDocumentPath(
 
   const folder = join(uploadsRoot, 'carl', carlId);
   if (existsSync(folder)) {
-    const hit = pickTenantFile(readdirSync(folder), doc);
+    const hit = pickTenantFile(readdirSync(folder), doc, uploadsRoot, carlId);
     if (hit) return `carl/${carlId}/${hit}`;
   }
 
@@ -153,8 +168,16 @@ export function resolveCarlDocumentPath(
         (f.startsWith(`${carlId}-`) || f.startsWith(`${carlId}_`)) &&
         looseFileMatchesDoc(f, doc),
     );
-    if (loose && existsSync(join(flat, loose))) return `carl/${loose}`;
+    const rel = loose ? `carl/${loose}` : '';
+    if (
+      loose &&
+      existsSync(join(flat, loose)) &&
+      carlPathFitsDocument(doc, uploadsRoot, rel)
+    ) {
+      return rel;
+    }
   }
 
-  return stored;
+  if (stored && carlPathFitsDocument(doc, uploadsRoot, stored)) return stored;
+  return '';
 }

@@ -154,11 +154,51 @@ function collectAchDigests(uploadsRoot: string, carlId: string) {
   return set;
 }
 
+export function carlTenantIdFromDoc(
+  doc: Pick<CustomerDocument, 'id'>,
+): string | undefined {
+  return doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
+}
+
+/** Reject paths that belong to another Carl tenant folder. */
+export function carlPathWithinTenant(
+  doc: Pick<CustomerDocument, 'id'>,
+  rel: string,
+): boolean {
+  const carlId = carlTenantIdFromDoc(doc);
+  if (!carlId) return true;
+  const norm = rel.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!norm.startsWith('carl/')) return true;
+  const tail = norm.slice('carl/'.length);
+  return (
+    tail.startsWith(`${carlId}/`) ||
+    tail.startsWith(`${carlId}-`) ||
+    tail.startsWith(`${carlId}_`)
+  );
+}
+
+export function carlPathFitsDocument(
+  doc: Pick<
+    CustomerDocument,
+    'id' | 'name' | 'kind' | 'storagePath' | 'sourceFileName'
+  >,
+  uploadsRoot: string,
+  rel: string,
+): boolean {
+  if (!rel.trim() || !carlPathWithinTenant(doc, rel)) return false;
+  const hit = readFileHit(join(uploadsRoot, rel));
+  if (!hit) return false;
+  const carlId = carlTenantIdFromDoc(doc);
+  const achHashes = carlId ? collectAchDigests(uploadsRoot, carlId) : new Set<string>();
+  return fileFits(hit, carlDocumentIntent(doc), doc.name, achHashes);
+}
+
 function listCandidateFiles(
   uploadsRoot: string,
   carlId: string,
   skipRel: string | undefined,
   intent: CarlDocIntent,
+  skipRels?: Set<string>,
 ): string[] {
   const out: string[] = [];
   const tenantDir = join(uploadsRoot, 'carl', carlId);
@@ -167,6 +207,7 @@ function listCandidateFiles(
       if (file.startsWith('.')) continue;
       const rel = `carl/${carlId}/${file}`;
       if (rel === skipRel?.trim()) continue;
+      if (skipRels?.has(rel)) continue;
       const hints = carlFilenameHints(file);
       if (intent === 'lease' && (hints.photo || hints.ach)) continue;
       if (intent === 'lease' && !hints.lease && !hints.image) continue;
@@ -181,7 +222,7 @@ function listCandidateFiles(
       for (const file of readdirSync(achDir)) {
         if (file.startsWith('.')) continue;
         const rel = `carl/ach/${file}`;
-        if (rel !== skipRel?.trim()) out.push(rel);
+        if (rel !== skipRel?.trim() && !skipRels?.has(rel)) out.push(rel);
       }
     }
   }
@@ -211,6 +252,7 @@ export function findCarlAlternatePath(
   >,
   uploadsRoot: string,
   intent: CarlDocIntent,
+  skipRels?: Set<string>,
 ): string | undefined {
   const carlId = doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
   if (!carlId) return undefined;
@@ -230,9 +272,11 @@ export function findCarlAlternatePath(
               : true;
     if (srcOk) {
       const paired = `carl/${carlId}/${src}`;
-      const hit = readFileHit(join(uploadsRoot, paired));
-      const achHashes = collectAchDigests(uploadsRoot, carlId);
-      if (hit && fileFits(hit, intent, doc.name, achHashes)) return paired;
+      if (!skipRels?.has(paired)) {
+        const hit = readFileHit(join(uploadsRoot, paired));
+        const achHashes = collectAchDigests(uploadsRoot, carlId);
+        if (hit && fileFits(hit, intent, doc.name, achHashes)) return paired;
+      }
     }
   }
 
@@ -243,6 +287,7 @@ export function findCarlAlternatePath(
     carlId,
     doc.storagePath,
     intent,
+    skipRels,
   )) {
     const hit = readFileHit(join(uploadsRoot, rel));
     if (!hit || !fileFits(hit, intent, doc.name, achHashes)) continue;
@@ -291,20 +336,24 @@ export function verifiedCarlStoragePath(
   uploadsRoot: string,
   resolvedPath: string,
   customerName = '',
+  skipRels?: Set<string>,
 ): string {
   const intent = carlDocumentIntent(doc);
   const stored = resolvedPath.trim();
-  if (!stored) return '';
+  if (!stored || !carlPathWithinTenant(doc, stored)) return '';
 
   const primary = readFileHit(join(uploadsRoot, stored));
   if (!primary) return '';
 
-  const carlId = doc.id.match(/^carl-(?:doc|ins)-(\d+)-/)?.[1];
+  const carlId = carlTenantIdFromDoc(doc);
   const achHashes = carlId ? collectAchDigests(uploadsRoot, carlId) : new Set<string>();
 
-  if (fileFits(primary, intent, doc.name, achHashes)) return stored;
+  if (!skipRels?.has(stored) && fileFits(primary, intent, doc.name, achHashes)) {
+    return stored;
+  }
 
   if (
+    !skipRels?.has(stored) &&
     customerName &&
     trustedCarlPairing(doc, stored, customerName, primary.buf.length) &&
     !achHashes.has(primary.digest || '')
@@ -312,7 +361,7 @@ export function verifiedCarlStoragePath(
     return stored;
   }
 
-  const alt = findCarlAlternatePath(doc, uploadsRoot, intent);
+  const alt = findCarlAlternatePath(doc, uploadsRoot, intent, skipRels);
   if (alt) {
     const hit = readFileHit(join(uploadsRoot, alt));
     if (hit && fileFits(hit, intent, doc.name, achHashes)) return alt;

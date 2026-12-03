@@ -46,4 +46,19 @@ describe('resolveCarlDocumentPath', () => {
     expect(presented.storagePath).toBe('carl/4465/DL_front.jpg');
     expect(presented.name).toBe('DL_front.jpg');
   });
+
+  it('keeps lease on the lease row, not the photo file', () => {
+    const lease: CustomerDocument = {
+      id: 'carl-doc-4465-2',
+      name: 'Lease Agreement',
+      kind: 'lease',
+      uploadedAt: '2026-11-22',
+      storagePath: 'carl/4465/lease_agreement_20261122.pdf',
+    };
+    expect(resolveCarlDocumentPath(lease, uploads)).toBe(
+      'carl/4465/lease_agreement_20261122.pdf',
+    );
+    const presented = presentCarlDocument(lease, uploads, 'Pulsar Logistics LLC');
+    expect(presented.storagePath).toBe('carl/4465/lease_agreement_20261122.pdf');
+  });
 });
