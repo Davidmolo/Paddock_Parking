@@ -19,13 +19,16 @@ export const SITE_THEME = {
   warm: "#eef1f5",
 } as const;
 
+/** Source files from Art are 330px; @2x assets are upscaled for hero/gallery display. */
+export const MARKETING_IMAGE_SIZE = 1280;
+
 export const MARKETING_PHOTOS = {
-  hero: "/marketing/elwood-aerial-hero.png",
+  hero: "/marketing/elwood-aerial-hero@2x.jpg",
   gallery: [
-    "/marketing/elwood-aerial-lot.png",
-    "/marketing/elwood-aerial-city.png",
-    "/marketing/elwood-aerial-yard.png",
-    "/marketing/elwood-aerial-hero.png",
+    "/marketing/elwood-aerial-lot@2x.jpg",
+    "/marketing/elwood-aerial-city@2x.jpg",
+    "/marketing/elwood-aerial-yard@2x.jpg",
+    "/marketing/elwood-aerial-hero@2x.jpg",
   ],
 } as const;
 

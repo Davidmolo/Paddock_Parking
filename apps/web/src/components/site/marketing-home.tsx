@@ -12,6 +12,7 @@ import {
 import {
   FAQS,
   LOCATIONS,
+  MARKETING_IMAGE_SIZE,
   MARKETING_PHOTOS,
   PRICING_TIERS,
   SITE_PHONE,
@@ -75,8 +76,10 @@ export function MarketingHome() {
             <Image
               src={MARKETING_PHOTOS.hero}
               alt="Gated outdoor storage yard at 925 East Elwood Street, Phoenix"
-              width={1200}
-              height={900}
+              width={MARKETING_IMAGE_SIZE}
+              height={MARKETING_IMAGE_SIZE}
+              sizes="(min-width: 1024px) 520px, (min-width: 640px) 45vw, 92vw"
+              unoptimized
               className="h-auto w-full object-cover"
               priority
             />
@@ -94,8 +97,10 @@ export function MarketingHome() {
               <Image
                 src={src}
                 alt="Aerial view of Phoenix Storage Yards at 925 Elwood"
-                width={800}
-                height={600}
+                width={MARKETING_IMAGE_SIZE}
+                height={MARKETING_IMAGE_SIZE}
+                sizes="(min-width: 1024px) 280px, (min-width: 640px) 45vw, 42vw"
+                unoptimized
                 className="aspect-[4/3] w-full object-cover"
               />
             </div>
