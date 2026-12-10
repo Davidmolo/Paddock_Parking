@@ -594,6 +594,14 @@ function drawYard(yard: AddedYard, names: boolean) {
                   {space.label}
                 </text>
               ) : null}
+              {space.hasWater ? (
+                <g pointerEvents="none" transform={`translate(${at[0] - 10} ${at[1] + 14})`}>
+                  <circle cx={10} cy={8} r={11} fill="#0ea5e9" fillOpacity={0.92} />
+                  <text x={10} y={12} textAnchor="middle" style={{ font: "800 11px Inter, sans-serif", fill: "#fff" }}>
+                    W
+                  </text>
+                </g>
+              ) : null}
               {space.text?.trim() ? (
                 <text
                   x={at[0]}
@@ -1816,6 +1824,7 @@ export function AddSpaces({
   const [vacantSince, setVacantSince] = useState(space?.vacantSince ?? "");
   const [customerId, setCustomerId] = useState(space?.customerId ?? "");
   const [color, setColor] = useState(space?.color || SPACE_FILL[space?.use ?? "parking"]);
+  const [hasWater, setHasWater] = useState(Boolean(space?.hasWater));
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -1830,6 +1839,7 @@ export function AddSpaces({
     setVacantSince(space?.vacantSince ?? "");
     setCustomerId(space?.customerId ?? "");
     setColor(space?.color || SPACE_FILL[space?.use ?? "parking"]);
+    setHasWater(Boolean(space?.hasWater));
     setError("");
   }, [space?.id]);
 
@@ -1842,6 +1852,7 @@ export function AddSpaces({
       customerId,
       customerName: customers.find((item) => item.id === customerId)?.name ?? "",
       color,
+      hasWater,
     };
   }
 
@@ -2009,6 +2020,18 @@ export function AddSpaces({
           if (patch.customerId != null) setCustomerId(patch.customerId);
         }}
       />
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 rounded border-[var(--border)]"
+          checked={hasWater}
+          onChange={(e) => setHasWater(e.target.checked)}
+        />
+        <span>
+          <span className="block text-sm font-semibold text-[var(--ink)]">{text.blankYard.spaceWaterLabel}</span>
+          <span className="block text-xs text-[var(--muted)]">{text.blankYard.spaceWaterHint}</span>
+        </span>
+      </label>
       </div>
       <div className="border-t border-[var(--border)] p-5">
         {error ? <p className="mb-3 text-sm text-rose-700">{error}</p> : null}
@@ -2151,7 +2174,8 @@ export function YardSolid({
   const [stampPreview, setStampPreview] = useState<StampPlacement | null>(null);
   const stampCarry = useRef(false);
   const pointer = useRef<{ x: number; y: number } | null>(null);
-  const scene = useMemo(() => drawYard(yard, Boolean(moving)), [yard, moving]);
+  const dragPieces = Boolean(moving || layoutDraw);
+  const scene = useMemo(() => drawYard(yard, dragPieces || !layoutDraw), [yard, moving, layoutDraw, dragPieces]);
   const inspect = !moving && !layoutDraw;
 
   useEffect(() => {
@@ -2359,7 +2383,7 @@ export function YardSolid({
     drag.current = null;
     trashBar.current?.classList.remove("bg-rose-600");
     trashBar.current?.classList.add("bg-rose-950/80");
-    if (held && (moving || held.kind === "mark") && held.moved) {
+    if (held && dragPieces && held.moved) {
       if (held.trash) {
         (held.node as SVGElement | null)?.setAttribute("display", "none");
         dragPaint.current = null;
@@ -2415,14 +2439,11 @@ export function YardSolid({
         ) : null}
         <span className="hidden min-w-0 flex-1 truncate md:inline">
           {layoutDraw
-            ? moving
-              ? text.blankYard.spaceMove
-              : stamp
+            ? stamp
               ? stampPreview && !stampPreview.valid
                 ? (text.blankYard.drawInvalid ?? "Cannot place here — stays inside the yard with no overlap.")
-                : (text.blankYard.drawDragPlace ??
-                  "Drag the shape onto the land, or pick it up and release where it should go.")
-              : (text.blankYard.drawPan ?? "Drag the map. Pick a tool to stamp roads, gates, acres, and trees.")
+                : text.blankYard.drawDragPlace
+              : text.blankYard.redrawMoveHint
             : moving
               ? text.blankYard.spaceMove
               : yard.spaces?.length
@@ -2498,9 +2519,11 @@ export function YardSolid({
               }
             }
             const mark = markId ? yard.marks?.find((item) => item.id === markId) : undefined;
-            const placeLabel = layoutDraw && stamp?.category === "labels" && !moving && mark?.category !== "labels";
-            if (!placeLabel && ((id && moving) || (mark && (moving || layoutDraw)))) {
+            const placeLabel =
+              layoutDraw && stamp?.category === "labels" && !id && mark?.category !== "labels";
+            if (!placeLabel && ((id && dragPieces) || (mark && dragPieces))) {
               stampCarry.current = false;
+              setStampPreview(null);
               const pad = id ? laidSpaces(yard).find((item) => item.space.id === id) : undefined;
               const box = lotBox(yard);
               const length = mark?.length ?? pad?.space.length ?? 1;
@@ -2546,7 +2569,7 @@ export function YardSolid({
                 length,
                 width,
               };
-            } else if (layoutDraw && stamp && !moving) {
+            } else if (layoutDraw && stamp && !id && !markId) {
               stampCarry.current = true;
               drag.current = null;
               hold.current = null;
@@ -2560,13 +2583,13 @@ export function YardSolid({
           }}
           onPointerMove={(e) => {
             const held = hold.current;
-            if (held && (moving || held.kind === "mark")) {
+            if (held && dragPieces) {
               if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > 3) held.moved = true;
               track(e.clientX, e.clientY);
               paintHold();
               return;
             }
-            if (layoutDraw && stamp && !moving) {
+            if (layoutDraw && stamp && !hold.current) {
               pointer.current = { x: e.clientX, y: e.clientY };
               const plan = stampAtClient(e.clientX, e.clientY);
               if (plan) setStampPreview(plan);
@@ -2574,7 +2597,7 @@ export function YardSolid({
             }
             const start = drag.current;
             const m = svgRef.current?.getScreenCTM();
-            if (start && m && !moving) {
+            if (start && m && !moving && !hold.current) {
               if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 3) start.moved = true;
               view.current.x += (e.clientX - start.x) / m.a;
               view.current.y += (e.clientY - start.y) / m.d;
@@ -2597,12 +2620,18 @@ export function YardSolid({
               e.currentTarget.releasePointerCapture(e.pointerId);
               return;
             }
-            if (layoutDraw && stamp && stampCarry.current) {
-              tryPlaceStamp(e.clientX, e.clientY);
-              stampCarry.current = false;
-              setStampPreview(stamp ? stampAtClient(e.clientX, e.clientY) : null);
-              e.currentTarget.releasePointerCapture(e.pointerId);
-              return;
+            if (layoutDraw && stamp) {
+              const pan = drag.current;
+              const clickPlace =
+                stampCarry.current || (pan && !pan.moved && !pan.id && !hold.current);
+              if (clickPlace) {
+                tryPlaceStamp(e.clientX, e.clientY);
+                stampCarry.current = false;
+                drag.current = null;
+                setStampPreview(stampAtClient(e.clientX, e.clientY));
+                e.currentTarget.releasePointerCapture(e.pointerId);
+                return;
+              }
             }
             endHold(e);
           }}

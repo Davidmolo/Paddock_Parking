@@ -1,43 +1,50 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { BookChrome, BOOK_SHELL } from "@/components/book/book-chrome";
+import {
+  BookChrome,
+  BOOK_BODY,
+  BOOK_HERO,
+  BOOK_PROSE_CARD,
+  BOOK_SHELL,
+} from "@/components/book/book-chrome";
 
 export default function AboutPage() {
   return (
     <BookChrome>
-      <section className="bg-[#0b1846] py-16 text-white">
+      <section className={BOOK_HERO}>
         <div className={BOOK_SHELL}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#f39a2c]">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--site-accent-soft)]">
             About Us
           </p>
-          <h1 className="mt-2 max-w-3xl font-[family-name:var(--font-sora)] text-4xl font-semibold tracking-tight sm:text-5xl">
-            Outdoor storage yards built for Phoenix contractors
+          <h1 className="mt-3 max-w-3xl font-[family-name:var(--font-sora)] text-4xl font-semibold tracking-tight sm:text-5xl">
+            Outdoor storage for Phoenix contractors and fleets
           </h1>
-          <p className="mt-4 max-w-2xl text-white/70">
-            Since 2022 we&apos;ve run gated yards across Phoenix for heavy
-            equipment, fleets, and contractor staging — with live cameras, true
-            24/7 access, and a zero-theft track record.
+          <p className="mt-5 max-w-2xl text-base leading-relaxed text-white/75">
+            Phoenix Storage Yards runs a gated yard at 925 E Elwood — built for
+            trucks, trailers, and job-site equipment with month-to-month terms.
           </p>
         </div>
       </section>
-      <section className="bg-white py-16">
-        <div className={`${BOOK_SHELL} max-w-3xl space-y-6 text-[#64748b]`}>
-          <p>
-            Phoenix Storage Yards is more than a parking lot. Our yards are designed
-            for commercial assets: wide lanes, perimeter security, automated
-            gates, and the ability to check your equipment from your phone.
-          </p>
-          <p>
-            Lease by the spot or by the acre, month-to-month. Book online, sign
-            digitally, and get into Onboarding with our ops team — all inside
-            this product.
-          </p>
-          <Link
-            href="/book/spots"
-            className="inline-flex items-center gap-2 rounded-xl bg-[#f39a2c] px-5 py-3 text-sm font-bold text-[#0b1846]"
-          >
-            Book Now <ArrowRight className="h-4 w-4" />
-          </Link>
+      <section className={BOOK_BODY}>
+        <div className={BOOK_SHELL}>
+          <div className={BOOK_PROSE_CARD}>
+            <p>
+              This is commercial outdoor storage: wide drive lanes, perimeter
+              security, and automated gate access for the vehicles and gear you
+              use every day.
+            </p>
+            <p>
+              Book online, sign digitally, and manage invoices in the customer
+              portal. Our team completes onboarding and assigns your space after
+              you submit your lease.
+            </p>
+            <div className="book-prose-actions">
+              <Link href="/book/spots" className="book-cta-button">
+                Book Now
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
     </BookChrome>

@@ -19,7 +19,7 @@ import { text } from "@/constants/text";
 import { formatCurrency, cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { SelectMenu } from "@/components/ui/select-menu";
-import { isBookablePropertyId } from "@/lib/yards";
+import { isPublicWebsitePropertyId } from "@/lib/site-content";
 
 /**
  * Book Now steps — David: drop Spot Selection (lease type lives in Lease Details;
@@ -202,11 +202,11 @@ export default function BookWizardPage() {
   });
 
   const property = properties?.find(
-    (p) => p.id === propertyId && isBookablePropertyId(p.id),
+    (p) => p.id === propertyId && isPublicWebsitePropertyId(p.id),
   );
 
   useEffect(() => {
-    if (!propertyId || !isBookablePropertyId(propertyId)) {
+    if (!propertyId || !isPublicWebsitePropertyId(propertyId)) {
       router.replace("/book/spots");
       return;
     }

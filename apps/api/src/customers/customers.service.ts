@@ -55,13 +55,8 @@ export class CustomersService {
     }
     if (q?.trim()) {
       const needle = q.trim().toLowerCase();
-      list = list.filter(
-        (c) =>
-          c.name.toLowerCase().includes(needle) ||
-          c.contactName.toLowerCase().includes(needle) ||
-          c.email.toLowerCase().includes(needle) ||
-          c.phone.includes(needle),
-      );
+      const digitNeedle = needle.replace(/\D/g, '');
+      list = list.filter((c) => matchesCustomerQuery(c, needle, digitNeedle));
     }
     // Greta: newest customers first (added date)
     list = [...list].sort((a, b) =>
@@ -70,6 +65,66 @@ export class CustomersService {
       ),
     );
     return list.map((c) => this.summary(c));
+  }
+
+  dataStats() {
+    const practice = new Set(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']);
+    const all = this.store.customers.filter((c) => !practice.has(c.id));
+    const active = all.filter((c) => c.isActive);
+    const archived = all.filter((c) => !c.isActive);
+    const byProperty: Record<
+      string,
+      { label: string; customersActive: number; lotCount: number }
+    > = {};
+    for (const p of this.store.properties) {
+      byProperty[p.id] = {
+        label: p.name,
+        customersActive: active.filter((c) => c.propertyId === p.id).length,
+        lotCount: this.store.lots.filter((l) => l.propertyId === p.id).length,
+      };
+    }
+    return {
+      active: active.length,
+      archived: archived.length,
+      total: all.length,
+      byProperty,
+    };
+  }
+
+  exportCsv(propertyId?: string, archive?: string) {
+    const rows = this.findAll(propertyId, undefined, archive ?? 'active');
+    const header = [
+      'Company',
+      'Point of contact',
+      'Email',
+      'Phone',
+      'Yard',
+      'Lots',
+      'Payment status',
+      'Balance due',
+      'Active',
+    ];
+    const propertyName = (id: string) =>
+      this.store.properties.find((p) => p.id === id)?.name ?? id;
+    const lines = [
+      header.join(','),
+      ...rows.map((c) =>
+        [
+          c.name,
+          c.contactName,
+          c.email,
+          c.phone,
+          propertyName(c.propertyId),
+          c.lotNumbers.join('; '),
+          c.paymentStatus,
+          String(c.balanceDue),
+          c.isActive ? 'yes' : 'no',
+        ]
+          .map(csvCell)
+          .join(','),
+      ),
+    ];
+    return lines.join('\r\n');
   }
 
   async findOne(id: string) {
@@ -1149,6 +1204,31 @@ export class CustomersService {
       hasAssignedLot: lots.length > 0,
     };
   }
+}
+
+function csvCell(value: string) {
+  const s = (value ?? '').replace(/\r?\n/g, ' ').trim();
+  if (/[",]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function matchesCustomerQuery(
+  c: { name: string; contactName: string; email: string; phone: string },
+  needle: string,
+  digitNeedle: string,
+) {
+  if (
+    c.name.toLowerCase().includes(needle) ||
+    c.contactName.toLowerCase().includes(needle) ||
+    c.email.toLowerCase().includes(needle) ||
+    c.phone.toLowerCase().includes(needle)
+  ) {
+    return true;
+  }
+  if (digitNeedle.length >= 3) {
+    return c.phone.replace(/\D/g, '').includes(digitNeedle);
+  }
+  return false;
 }
 
 function shiftDate(iso: string, deltaDays: number) {

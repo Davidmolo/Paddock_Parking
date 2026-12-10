@@ -15,6 +15,7 @@ import { ScreenTitleProvider } from "@/components/screen-title";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { cn } from "@/lib/utils";
 import { prefetchAllScreens, prefetchScreenData } from "@/lib/prefetch";
+import { GlobalSearch } from "@/components/global-search";
 
 function hrefPath(href: string) {
   return href.split("?")[0];
@@ -205,10 +206,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </button>
             <h1
               key={pathname}
-              className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight text-[var(--ink)] motion-safe:animate-[screen-title_180ms_ease-out]"
+              className="min-w-0 max-w-[40%] truncate text-[15px] font-semibold tracking-tight text-[var(--ink)] motion-safe:animate-[screen-title_180ms_ease-out] sm:max-w-none sm:flex-1"
             >
               {screenTitle}
             </h1>
+            <GlobalSearch />
             <div className="flex shrink-0 items-center gap-2">
                 <BookingBell />
                 <div className="relative w-24 min-w-0 sm:w-40 lg:w-52">

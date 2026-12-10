@@ -47,6 +47,27 @@ export async function api<T>(
   return res.json() as Promise<T>;
 }
 
+export async function downloadApiText(path: string, filename: string) {
+  const token = getToken();
+  const headers = new Headers();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+
+  const res = await fetch(`${API_URL}${path}`, { headers, cache: "no-store" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const raw = body.message ?? "Download failed";
+    const message = Array.isArray(raw) ? raw.join(". ") : String(raw);
+    throw new ApiError(res.status, message);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export type AuthUser = {
   id: string;
   username: string;
@@ -169,6 +190,24 @@ export type Lot = {
   vacantSince?: string;
   /** After vacate — who left (hover) */
   lastTenantName?: string;
+};
+
+export type GlobalSearchHit = {
+  kind: "customer" | "invoice" | "booking" | "collection";
+  id: string;
+  label: string;
+  detail: string;
+  path: string;
+};
+
+export type CustomerDataStats = {
+  active: number;
+  archived: number;
+  total: number;
+  byProperty: Record<
+    string,
+    { label: string; customersActive: number; lotCount: number }
+  >;
 };
 
 export type CustomerSummary = {
@@ -651,6 +690,13 @@ export const endpoints = {
     if (params?.archive) qs.set("archive", params.archive);
     const q = qs.toString();
     return api<CustomerSummary[]>(`/customers${q ? `?${q}` : ""}`);
+  },
+  customerStats: () => api<CustomerDataStats>("/customers/stats"),
+  globalSearch: (params: { q: string; propertyId?: string }) => {
+    const qs = new URLSearchParams();
+    qs.set("q", params.q);
+    if (params.propertyId) qs.set("propertyId", params.propertyId);
+    return api<GlobalSearchHit[]>(`/search?${qs}`);
   },
   customer: (id: string) => api<CustomerDetail>(`/customers/${id}`),
   archiveCustomer: (id: string) =>

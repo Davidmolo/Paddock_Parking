@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { BookChrome, BOOK_SHELL } from "@/components/book/book-chrome";
+import {
+  BookChrome,
+  BOOK_BODY,
+  BOOK_HERO,
+  BOOK_PANEL,
+  BOOK_SHELL,
+} from "@/components/book/book-chrome";
 import {
   LOCATIONS,
   SITE_EMAIL,
@@ -10,64 +16,70 @@ import {
 export default function ContactPage() {
   return (
     <BookChrome>
-      <section className="bg-[#0b1846] py-16 text-white">
+      <section className={BOOK_HERO}>
         <div className={BOOK_SHELL}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#f39a2c]">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--site-accent-soft)]">
             Contact
           </p>
-          <h1 className="mt-2 font-[family-name:var(--font-sora)] text-4xl font-semibold tracking-tight sm:text-5xl">
+          <h1 className="mt-3 font-[family-name:var(--font-sora)] text-4xl font-semibold tracking-tight sm:text-5xl">
             Talk to Phoenix Storage Yards
           </h1>
-          <p className="mt-4 max-w-2xl text-white/70">
-            Call, email, or book online — we&apos;ll get you into a yard fast.
+          <p className="mt-5 max-w-2xl text-base leading-relaxed text-white/75">
+            Call, email, or book online — we&apos;ll help you get on the yard.
           </p>
         </div>
       </section>
-      <section className="bg-white py-16">
-        <div className={`${BOOK_SHELL} grid gap-10 lg:grid-cols-2`}>
-          <div className="space-y-4">
-            <p>
-              <span className="block text-xs font-semibold uppercase tracking-wide text-[#94a3b8]">
-                Phone
-              </span>
-              <a
-                href={SITE_PHONE_TEL}
-                className="text-xl font-semibold text-[#0b1846]"
-              >
-                {SITE_PHONE}
-              </a>
-            </p>
-            <p>
-              <span className="block text-xs font-semibold uppercase tracking-wide text-[#94a3b8]">
-                Email
-              </span>
-              <a
-                href={`mailto:${SITE_EMAIL}`}
-                className="text-xl font-semibold text-[#0b1846]"
-              >
-                {SITE_EMAIL}
-              </a>
-            </p>
-            <Link
-              href="/book/spots"
-              className="inline-flex rounded-xl bg-[#f39a2c] px-5 py-3 text-sm font-bold text-[#0b1846]"
-            >
-              Book Now
-            </Link>
-          </div>
-          <div>
-            <h2 className="font-semibold text-[#0b1846]">Yards</h2>
-            <ul className="mt-4 space-y-3 text-sm text-[#64748b]">
-              {LOCATIONS.map((loc) => (
-                <li key={loc.name}>
-                  <span className="font-semibold text-[#0b1846]">
-                    {loc.name}
-                  </span>
-                  <br />
-                  {loc.address}
-                </li>
-              ))}
-            </ul>
+      <section className={BOOK_BODY}>
+        <div className={BOOK_SHELL}>
+          <div className="mx-auto grid max-w-4xl gap-8 lg:grid-cols-2 lg:gap-10">
+            <div className={`${BOOK_PANEL} space-y-6`}>
+              <p>
+                <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Phone
+                </span>
+                <a
+                  href={SITE_PHONE_TEL}
+                  className="text-xl font-semibold text-[var(--site-ink)]"
+                >
+                  {SITE_PHONE}
+                </a>
+              </p>
+              <p>
+                <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Email
+                </span>
+                <a
+                  href={`mailto:${SITE_EMAIL}`}
+                  className="text-xl font-semibold text-[var(--site-ink)] break-all"
+                >
+                  {SITE_EMAIL}
+                </a>
+              </p>
+              <p className="pt-2">
+                <Link
+                  href="/book/spots"
+                  className="inline-flex rounded-lg bg-[var(--site-accent)] px-6 py-3.5 text-sm font-bold text-[var(--site-accent-ink)]"
+                >
+                  Book Now
+                </Link>
+              </p>
+            </div>
+            <div className={BOOK_PANEL}>
+              <h2 className="text-lg font-semibold text-[var(--site-ink)]">
+                Yard
+              </h2>
+              <ul className="mt-5 space-y-4 text-sm leading-relaxed text-[var(--muted)]">
+                {LOCATIONS.map((loc) => (
+                  <li key={loc.id}>
+                    <span className="font-semibold text-[var(--site-ink)]">
+                      {loc.name}
+                    </span>
+                    <br />
+                    {loc.address}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       </section>

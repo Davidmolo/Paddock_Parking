@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { ChevronDown, Menu, Phone, X } from "lucide-react";
 import {
   SERVICES,
@@ -15,8 +15,17 @@ import { text } from "@/constants/text";
 import { cn } from "@/lib/utils";
 
 /** Wide content column — customer marketing website under /book */
-export const BOOK_SHELL =
-  "mx-auto w-full max-w-[1520px] px-4 sm:px-6 lg:px-8";
+export const BOOK_SHELL = "book-shell";
+
+export const BOOK_HERO =
+  "bg-[var(--site-ink)] py-14 text-white sm:py-16 lg:py-20";
+
+export const BOOK_BODY =
+  "bg-[var(--site-warm)] py-14 sm:py-16 lg:py-20";
+
+export const BOOK_PANEL = "book-panel";
+
+export const BOOK_PROSE_CARD = "book-prose-card";
 
 /**
  * Customer marketing website chrome only.
@@ -38,9 +47,20 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
   const [servicesOpen, setServicesOpen] = useState(false);
   const [locationsOpen, setLocationsOpen] = useState(false);
 
+  const siteVars = {
+    "--site-ink": "var(--ink)",
+    "--site-accent": "var(--accent)",
+    "--site-accent-ink": "var(--accent-ink)",
+    "--site-accent-soft": "var(--accent)",
+    "--site-warm": "var(--canvas)",
+  } as CSSProperties;
+
   return (
-    <div className="h-dvh w-full overflow-x-clip overflow-y-auto overscroll-none bg-[#eef1f4] text-[#0b1524]">
-      <header className="relative z-50 bg-[#0b1846] text-white">
+    <div
+      className="h-dvh w-full overflow-x-clip overflow-y-auto overscroll-none bg-[var(--site-warm)] text-[var(--ink)]"
+      style={siteVars}
+    >
+      <header className="relative z-50 bg-[var(--site-ink)] text-white">
         <div className={`${BOOK_SHELL} py-3.5 lg:py-4`}>
           <div className="flex items-center justify-between gap-4">
             <Link href="/book" className="flex shrink-0 items-center gap-2.5">
@@ -79,7 +99,7 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
                 </Link>
                 {servicesOpen ? (
                   <div className="absolute left-0 top-full z-50 min-w-[260px] pt-2">
-                    <div className="rounded-xl border border-white/10 bg-[#0b1846] py-2 shadow-xl">
+                    <div className="rounded-xl border border-white/10 bg-[var(--site-ink)] py-2 shadow-xl">
                       {SERVICES.map((s) => (
                         <Link
                           key={s.slug}
@@ -108,7 +128,7 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
                 </Link>
                 {locationsOpen ? (
                   <div className="absolute left-0 top-full z-50 min-w-[280px] pt-2">
-                    <div className="rounded-xl border border-white/10 bg-[#0b1846] py-2 shadow-xl">
+                    <div className="rounded-xl border border-white/10 bg-[var(--site-ink)] py-2 shadow-xl">
                       {LOCATIONS.map((loc) => (
                         <Link
                           key={loc.name}
@@ -120,7 +140,7 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
                       ))}
                       <Link
                         href="/book/spots"
-                        className="block border-t border-white/10 px-4 py-2.5 text-sm font-semibold text-[#f39a2c] hover:bg-white/5"
+                        className="block border-t border-white/10 px-4 py-2.5 text-sm font-semibold text-[var(--site-accent-soft)] hover:bg-white/5"
                       >
                         Find Your Spot →
                       </Link>
@@ -146,19 +166,19 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <Link
                 href="/portal"
-                className="hidden items-center justify-center whitespace-nowrap rounded-lg bg-[#f39a2c] px-3.5 py-2 text-[13px] font-bold !text-[#0b1846] sm:inline-flex"
+                className="hidden items-center justify-center whitespace-nowrap rounded-lg bg-[var(--site-accent)] px-3.5 py-2 text-[13px] font-bold !text-[var(--site-accent-ink)] sm:inline-flex"
               >
                 Customer Portal
               </Link>
               <Link
                 href="/book/spots"
-                className="hidden items-center justify-center whitespace-nowrap rounded-lg bg-[#f39a2c] px-3.5 py-2 text-[13px] font-bold !text-[#0b1846] md:inline-flex"
+                className="hidden items-center justify-center whitespace-nowrap rounded-lg bg-[var(--site-accent)] px-3.5 py-2 text-[13px] font-bold !text-[var(--site-accent-ink)] md:inline-flex"
               >
                 Book Now
               </Link>
               <a
                 href={SITE_PHONE_TEL}
-                className="hidden items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#f39a2c]/40 px-3.5 py-2 text-[13px] font-bold text-[#f39a2c] sm:inline-flex lg:hidden xl:inline-flex"
+                className="hidden items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-white/30 px-3.5 py-2 text-[13px] font-bold text-[var(--site-accent-soft)] sm:inline-flex lg:hidden xl:inline-flex"
               >
                 <Phone className="h-3.5 w-3.5" />
                 {SITE_PHONE}
@@ -220,7 +240,7 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
               <div className="flex flex-col gap-2 pt-2">
                 <Link
                   href="/book/spots"
-                  className="inline-flex items-center justify-center rounded-lg bg-[#f39a2c] px-3.5 py-2.5 text-sm font-bold text-[#0b1846]"
+                  className="inline-flex items-center justify-center rounded-lg bg-[var(--site-accent)] px-3.5 py-2.5 text-sm font-bold text-[var(--site-accent-ink)]"
                   onClick={() => setMobileOpen(false)}
                 >
                   Book Now
@@ -234,7 +254,7 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
                 </Link>
                 <a
                   href={SITE_PHONE_TEL}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#f39a2c] px-3.5 py-2.5 text-sm font-bold text-[#0b1846]"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--site-accent)] px-3.5 py-2.5 text-sm font-bold text-[var(--site-accent-ink)]"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   {SITE_PHONE}
@@ -247,7 +267,7 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
 
       <main className="w-full min-w-0">{children}</main>
 
-      <footer className="border-t border-[#0b1846]/10 bg-[#0b1846] py-12 text-sm text-white/70">
+      <footer className="border-t border-white/10 bg-[var(--site-ink)] py-12 text-sm text-white/70">
         <div
           className={`${BOOK_SHELL} grid gap-10 md:grid-cols-2 lg:grid-cols-4`}
         >
@@ -256,8 +276,8 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
               PHOENIX STORAGE YARDS
             </p>
             <p className="mt-3 max-w-xs text-sm leading-relaxed">
-              Phoenix&apos;s premier heavy equipment &amp; commercial vehicle
-              storage — secure, accessible, professional since 2022.
+              Gated outdoor storage at 925 E Elwood St, Phoenix — trucks,
+              trailers, and contractor equipment.
             </p>
           </div>
           <div>
@@ -299,7 +319,7 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
           </div>
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-white">
-              Our Locations
+              Yard
             </h3>
             <ul className="mt-3 space-y-2">
               {LOCATIONS.map((loc) => (
@@ -335,7 +355,7 @@ export function BookChrome({ children }: { children: React.ReactNode }) {
             </p>
             <Link
               href="/book/spots"
-              className="mt-4 inline-flex rounded-lg bg-[#f39a2c] px-4 py-2 text-sm font-bold text-[#0b1846]"
+              className="mt-4 inline-flex rounded-lg bg-[var(--site-accent)] px-4 py-2 text-sm font-bold text-[var(--site-accent-ink)]"
             >
               Book Now
             </Link>

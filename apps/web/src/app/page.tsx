@@ -7,5 +7,5 @@ import { redirect } from "next/navigation";
  * - Admin portal → /login → /dashboard
  */
 export default function RootPage() {
-  redirect("/login");
+  redirect("/book");
 }

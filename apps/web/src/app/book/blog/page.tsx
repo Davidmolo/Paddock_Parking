@@ -1,5 +1,11 @@
 import Link from "next/link";
-import { BookChrome, BOOK_SHELL } from "@/components/book/book-chrome";
+import {
+  BookChrome,
+  BOOK_BODY,
+  BOOK_HERO,
+  BOOK_PANEL,
+  BOOK_SHELL,
+} from "@/components/book/book-chrome";
 
 const POSTS = [
   {
@@ -22,38 +28,41 @@ const POSTS = [
 export default function BlogPage() {
   return (
     <BookChrome>
-      <section className="bg-[#0b1846] py-16 text-white">
+      <section className={BOOK_HERO}>
         <div className={BOOK_SHELL}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-[#f39a2c]">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--site-accent-soft)]">
             Blog
           </p>
-          <h1 className="mt-2 font-[family-name:var(--font-sora)] text-4xl font-semibold tracking-tight sm:text-5xl">
+          <h1 className="mt-3 font-[family-name:var(--font-sora)] text-4xl font-semibold tracking-tight sm:text-5xl">
             Insights for Phoenix fleets & contractors
           </h1>
         </div>
       </section>
-      <section className="bg-white py-16">
-        <div className={`${BOOK_SHELL} grid gap-4 md:grid-cols-3`}>
-          {POSTS.map((post) => (
-            <article
-              key={post.title}
-              className="rounded-2xl border border-[#e8ecf0] p-6"
+      <section className={BOOK_BODY}>
+        <div className={BOOK_SHELL}>
+          <div className="grid gap-6 md:grid-cols-3 md:gap-8 lg:gap-10">
+            {POSTS.map((post) => (
+              <article key={post.title} className={`${BOOK_PANEL} flex flex-col`}>
+                <h2 className="font-semibold leading-snug text-[var(--site-ink)]">
+                  {post.title}
+                </h2>
+                <p className="mt-4 flex-1 text-sm leading-relaxed text-[var(--muted)]">
+                  {post.blurb}
+                </p>
+                <p className="mt-6 text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Coming soon
+                </p>
+              </article>
+            ))}
+          </div>
+          <div className="mt-10 sm:mt-12">
+            <Link
+              href="/book/spots"
+              className="inline-flex rounded-lg bg-[var(--site-accent)] px-6 py-3.5 text-sm font-bold text-[var(--site-accent-ink)]"
             >
-              <h2 className="font-semibold text-[#0b1846]">{post.title}</h2>
-              <p className="mt-2 text-sm text-[#64748b]">{post.blurb}</p>
-              <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-[#94a3b8]">
-                Coming soon
-              </p>
-            </article>
-          ))}
-        </div>
-        <div className={`${BOOK_SHELL} mt-10`}>
-          <Link
-            href="/book/spots"
-            className="inline-flex rounded-xl bg-[#f39a2c] px-5 py-3 text-sm font-bold text-[#0b1846]"
-          >
-            Book a yard
-          </Link>
+              Book a yard
+            </Link>
+          </div>
         </div>
       </section>
     </BookChrome>

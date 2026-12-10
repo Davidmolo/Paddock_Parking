@@ -192,6 +192,8 @@ export type YardSpace = {
   leaseEnd?: string;
   archived?: boolean;
   text?: string;
+  /** Spigot / water access on this parcel */
+  hasWater?: boolean;
 };
 
 export type AddedYard = {

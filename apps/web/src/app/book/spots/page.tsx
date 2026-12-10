@@ -9,14 +9,18 @@ import { endpoints, type Lot, type Property } from "@/lib/api";
 import { formatCurrency, cn } from "@/lib/utils";
 import { formatStreetCity } from "@/lib/property-display";
 import { YardNameBlock } from "@/components/yard-name-block";
-import { liveCatalogEntries } from "@/lib/property-catalog";
-import { LIVE_PROPERTY_ORDER, isBookablePropertyId } from "@/lib/yards";
+import { catalogEntry } from "@/lib/property-catalog";
+import {
+  isPublicWebsitePropertyId,
+  PUBLIC_WEBSITE_YARD_ID,
+  SITE_PHONE_TEL,
+} from "@/lib/site-content";
 
-const LOCATION_META = Object.fromEntries(
-  liveCatalogEntries()
-    .filter((yard) => yard.bookTags?.length)
-    .map((yard) => [yard.id, { tags: yard.bookTags! }]),
-) as Record<string, { tags: string[] }>;
+const LOCATION_META = (() => {
+  const yard = catalogEntry(PUBLIC_WEBSITE_YARD_ID);
+  if (!yard?.bookTags?.length) return {} as Record<string, { tags: string[] }>;
+  return { [yard.id]: { tags: yard.bookTags } };
+})();
 
 /**
  * Public inventory buckets (David): counts only — no yard layout.
@@ -238,8 +242,8 @@ function LocationCard({
       <div className="mt-6">
         {waitlist ? (
           <a
-            href="tel:6029223737"
-            className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-xl bg-[#0b1846] px-4 py-3.5 text-[15px] font-bold !text-white"
+            href={SITE_PHONE_TEL}
+            className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-xl bg-[var(--site-ink)] px-4 py-3.5 text-[15px] font-bold !text-white"
             style={{ color: "#ffffff" }}
           >
             Join Waitlist
@@ -247,7 +251,7 @@ function LocationCard({
         ) : (
           <Link
             href={`/book/${property.id}`}
-            className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#f39a2c] px-4 py-3.5 text-[15px] font-bold !text-[#0b1846]"
+            className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[var(--site-accent)] px-4 py-3.5 text-[15px] font-bold !text-[var(--site-accent-ink)]"
           >
             Book Now
             <ArrowRight className="h-4 w-4 shrink-0" />
@@ -279,7 +283,7 @@ export default function BookLandingPage() {
   const byProp = useMemo(() => {
     const map = new Map<string, Lot[]>();
     for (const lot of lots ?? []) {
-      if (!isBookablePropertyId(lot.propertyId)) continue;
+      if (!isPublicWebsitePropertyId(lot.propertyId)) continue;
       const list = map.get(lot.propertyId) ?? [];
       list.push(lot);
       map.set(lot.propertyId, list);
@@ -288,12 +292,7 @@ export default function BookLandingPage() {
   }, [lots]);
 
   const ordered = useMemo(() => {
-    const list = (properties ?? []).filter((p) => isBookablePropertyId(p.id));
-    return [...list].sort((a, b) => {
-      const ai = LIVE_PROPERTY_ORDER.indexOf(a.id as (typeof LIVE_PROPERTY_ORDER)[number]);
-      const bi = LIVE_PROPERTY_ORDER.indexOf(b.id as (typeof LIVE_PROPERTY_ORDER)[number]);
-      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-    });
+    return (properties ?? []).filter((p) => isPublicWebsitePropertyId(p.id));
   }, [properties]);
 
   const loading = propsLoading || lotsLoading;
@@ -301,7 +300,7 @@ export default function BookLandingPage() {
 
   return (
     <BookChrome>
-      <section className="relative overflow-hidden bg-[#0b1846] pb-28 pt-12 text-white sm:pb-32 sm:pt-14">
+      <section className="relative overflow-hidden bg-[var(--site-ink)] pb-28 pt-12 text-white sm:pb-32 sm:pt-14">
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.16]"
           style={{
@@ -312,11 +311,11 @@ export default function BookLandingPage() {
         />
         <div className={`relative ${BOOK_SHELL} text-center`}>
           <h1 className="font-[family-name:var(--font-sora)] text-[2.5rem] font-semibold tracking-tight sm:text-5xl">
-            Find Your <span className="text-[#f39a2c]">Spot</span>
+            Find Your <span className="text-[var(--site-accent-soft)]">Spot</span>
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-[15px] leading-relaxed text-white/75 sm:text-base">
-            Live availability at each yard — inventory counts only (no yard maps).
-            Book online in minutes.
+            Live availability at 925 Elwood — inventory counts only (no yard
+            maps). Book online in minutes.
           </p>
         </div>
       </section>
@@ -326,8 +325,8 @@ export default function BookLandingPage() {
         className={`relative z-10 ${BOOK_SHELL} -mt-16 pb-16 sm:-mt-[4.5rem] sm:pb-20`}
       >
         {loading ? (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-7">
-            {[1, 2, 3].map((i) => (
+          <div className="grid grid-cols-1 gap-6 md:max-w-xl">
+            {[1].map((i) => (
               <div
                 key={i}
                 className="h-[380px] animate-pulse rounded-2xl bg-white shadow"
@@ -345,7 +344,7 @@ export default function BookLandingPage() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-3 md:gap-7">
+          <div className="grid grid-cols-1 gap-6 md:max-w-xl">
             {ordered.map((p) => (
               <LocationCard
                 key={p.id}
@@ -363,19 +362,19 @@ export default function BookLandingPage() {
           <div className="mt-5 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
             <Link
               href="/book/contact"
-              className="inline-flex items-center justify-center rounded-xl bg-[#f39a2c] px-6 py-3 text-sm font-bold text-[#0b1846]"
+              className="inline-flex items-center justify-center rounded-xl bg-[var(--site-accent)] px-6 py-3 text-sm font-bold text-[var(--site-accent-ink)]"
             >
               Get a Personalized Quote
             </Link>
             <a
-              href="tel:6029223737"
-              className="inline-flex items-center justify-center rounded-xl border border-[#0b1846]/15 px-6 py-3 text-sm font-bold text-[#0b1846]"
+              href={SITE_PHONE_TEL}
+              className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-6 py-3 text-sm font-bold text-[var(--site-ink)]"
             >
               Call 602-922-3737
             </a>
             <Link
               href="/book"
-              className="inline-flex items-center justify-center rounded-xl border border-[#0b1846]/15 px-6 py-3 text-sm font-bold text-[#0b1846]"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-6 py-3 text-sm font-bold text-[var(--site-ink)]"
             >
               Back to Home
             </Link>

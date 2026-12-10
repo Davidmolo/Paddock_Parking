@@ -3,12 +3,18 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
 import {
+  downloadApiText,
   endpoints,
   type CoiStatus,
   type CustomerSummary,
 } from "@/lib/api";
+import {
+  CustomerCompanyCell,
+  CustomerEmailCell,
+  CustomerPhoneCell,
+} from "@/components/customers/customer-contact-cells";
 import { propertyParam, queryKeys } from "@/lib/prefetch";
 import { useApp } from "@/components/app-provider";
 import { PageHeader } from "@/components/page-header";
@@ -22,6 +28,7 @@ import { text } from "@/constants/text";
 import { usePagination } from "@/hooks/use-pagination";
 import { ListPagination } from "@/components/ui/list-pagination";
 import { YardCell } from "@/components/yard-name-block";
+import { Button } from "@/components/ui/button";
 
 const ISSUE_COI: CoiStatus[] = [
   "missing",
@@ -123,14 +130,31 @@ export default function CustomersPage() {
   const [startFilter, setStartFilter] = useState<StartFilter>("all");
   const [addedFilter, setAddedFilter] = useState<AddedFilter>("all");
 
+  const pid = propertyParam(propertyId);
+
   const { data, isPending } = useQuery({
     queryKey: queryKeys.customers(propertyId, q, "active"),
     queryFn: () =>
       endpoints.customers({
-        propertyId: propertyParam(propertyId),
+        propertyId: pid,
         q: q || undefined,
       }),
   });
+
+  const { data: stats } = useQuery({
+    queryKey: ["customers-stats"],
+    queryFn: () => endpoints.customerStats(),
+  });
+
+  async function exportCsv(archive: "active" | "all") {
+    const qs = new URLSearchParams();
+    if (pid) qs.set("propertyId", pid);
+    if (archive === "all") qs.set("archive", "all");
+    await downloadApiText(
+      `/customers/export?${qs}`,
+      archive === "all" ? "phoenix-customers-all.csv" : "phoenix-customers.csv",
+    );
+  }
 
   const { data: plateQueue } = useQuery({
     queryKey: ["compliance-queue"],
@@ -232,7 +256,33 @@ export default function CustomersPage() {
     <PageTransition>
       <PageHeader
         title="Customers"
-        subtitle="Active tenants and accounts. Newest first."
+        subtitle={
+          stats
+            ? `${stats.active} ${text.admin.customersStatsActiveArchived} ${stats.archived} ${text.admin.customersStatsArchivedSuffix}. Newest first.`
+            : "Active tenants and accounts. Newest first."
+        }
+        action={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => void exportCsv("active")}
+            >
+              <Download className="h-4 w-4" />
+              {text.admin.customersExportCsv}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void exportCsv("all")}
+            >
+              {text.admin.customersExportCsvArchives}
+            </Button>
+          </>
+        }
       />
 
       <div className="mb-3 grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
@@ -240,7 +290,7 @@ export default function CustomersPage() {
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
           <Input
             className="pl-10"
-            placeholder="Search company, contact, email…"
+            placeholder={text.admin.customersSearchPlaceholder}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -338,18 +388,12 @@ export default function CustomersPage() {
                     <Card>
                       <CardBody className="space-y-3">
                         <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="font-semibold">{customer.name}</p>
-                            {customer.usesElectricity || customer.usesWater ? (
-                              <p className="text-xs text-[var(--muted)]">
-                                {[customer.usesElectricity ? text.admin.electricity : "", customer.usesWater ? text.admin.water : ""].filter(Boolean).join(" · ")}
-                              </p>
-                            ) : null}
-                            <p className="text-sm text-[var(--muted)]">
-                              {customer.contactName}
-                            </p>
-                          </div>
+                          <CustomerCompanyCell customer={customer} />
                           <StatusCell status={customer.paymentStatus} />
+                        </div>
+                        <div className="grid gap-1 text-sm">
+                          <CustomerEmailCell email={customer.email} />
+                          <CustomerPhoneCell phone={customer.phone} />
                         </div>
                         <GapsCell gaps={gaps} />
                         <div className="grid grid-cols-1 gap-2 text-sm min-[480px]:grid-cols-3">
@@ -395,10 +439,12 @@ export default function CustomersPage() {
           </Stagger>
 
           <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full min-w-[860px] border-collapse text-left text-[13px]">
+            <table className="w-full min-w-[980px] border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Customer</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">{text.admin.customersColEmail}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">{text.admin.customersColPhone}</th>
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Yard / lots</th>
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Added</th>
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Balance</th>
@@ -416,23 +462,17 @@ export default function CustomersPage() {
                       key={customer.id}
                       className="border-b border-[var(--border)] transition-colors duration-150 last:border-b-0 hover:bg-[var(--accent-soft)]"
                     >
-                      <td className="max-w-[16rem] px-3 py-2 align-middle">
-                        <Link
+                      <td className="max-w-[14rem] px-3 py-2 align-middle">
+                        <CustomerCompanyCell
+                          customer={customer}
                           href={`/customers/${customer.id}`}
-                          className="block"
-                        >
-                          <p className="truncate font-medium text-[var(--ink)]">
-                            {customer.name}
-                          </p>
-                          {customer.usesElectricity || customer.usesWater ? (
-                            <p className="truncate text-xs text-[var(--muted)]">
-                              {[customer.usesElectricity ? text.admin.electricity : "", customer.usesWater ? text.admin.water : ""].filter(Boolean).join(" · ")}
-                            </p>
-                          ) : null}
-                          <p className="truncate text-xs text-[var(--muted)]">
-                            {customer.contactName} · {customer.email}
-                          </p>
-                        </Link>
+                        />
+                      </td>
+                      <td className="max-w-[12rem] px-3 py-2 align-middle">
+                        <CustomerEmailCell email={customer.email} />
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2 align-middle">
+                        <CustomerPhoneCell phone={customer.phone} />
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 align-middle">
                         <YardCell propertyId={customer.propertyId} yards={properties} />

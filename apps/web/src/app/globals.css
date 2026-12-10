@@ -50,6 +50,91 @@ h1, h2, h3, .font-display {
 
 a { text-decoration: none; }
 
+/* /book marketing — gutters must not rely on Tailwind strings in JS exports */
+.book-shell {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 95rem;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 3rem);
+}
+
+.book-panel {
+  box-sizing: border-box;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: clamp(1.5rem, 3vw, 2.75rem);
+  box-shadow: var(--shadow-card);
+}
+
+@media (min-width: 640px) {
+  .book-panel {
+    border-radius: 1.25rem;
+  }
+}
+
+.book-prose-card {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  max-width: 42rem;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-inline: auto;
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: clamp(2rem, 4vw, 3rem);
+  box-shadow: var(--shadow-card);
+  font-size: 1rem;
+  line-height: 1.625;
+  color: var(--muted);
+}
+
+.book-prose-card > * {
+  margin: 0;
+}
+
+.book-prose-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-top: 1.25rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.book-prose-note {
+  padding-top: 1.25rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.book-cta-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 0.875rem 1.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.book-cta-email {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-word;
+}
+
 img, video, canvas { max-width: 100%; height: auto; }
 
 input, select, textarea { max-width: 100%; }

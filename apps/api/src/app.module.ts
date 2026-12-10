@@ -14,6 +14,7 @@ import { PropertiesModule } from './properties/properties.module.js';
 import { VendorsModule } from './vendors/vendors.module.js';
 import { QuickBooksModule } from './quickbooks/quickbooks.module.js';
 import { YardsModule } from './yards/yards.module.js';
+import { SearchModule } from './search/search.module.js';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { YardsModule } from './yards/yards.module.js';
     LeasesModule,
     NotificationsModule,
     QuickBooksModule,
+    SearchModule,
   ],
   controllers: [AppController],
 })

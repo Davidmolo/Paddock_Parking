@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { IsBoolean, IsIn, IsNumber, IsOptional } from 'class-validator';
 import { CustomersService } from './customers.service.js';
 import { UpsertCoiDto } from './dto/upsert-coi.dto.js';
@@ -39,6 +48,21 @@ export class CustomersController {
     @Query('archive') archive?: string,
   ) {
     return this.customersService.findAll(propertyId, q, archive);
+  }
+
+  @Get('stats')
+  stats() {
+    return this.customersService.dataStats();
+  }
+
+  @Get('export')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="phoenix-customers.csv"')
+  exportCsv(
+    @Query('propertyId') propertyId?: string,
+    @Query('archive') archive?: string,
+  ) {
+    return this.customersService.exportCsv(propertyId, archive);
   }
 
   @Post(':id/archive')

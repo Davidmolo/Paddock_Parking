@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { text } from "@/constants/text";
 import type { AddedYard } from "./types";
 import type { DrawStamp, YardMarkCategory } from "./yard-design-types";
@@ -8,18 +8,23 @@ import { InventoryDrawPalette } from "./inventory-draw-palette";
 import { YardSolid, liveSpaces } from "./blank-yard";
 import { applyDrawStampPlacement, type StampPlacement } from "./inventory-draw-actions";
 
+export type InventoryDrawLayoutHandle = {
+  flush: () => Promise<void>;
+};
+
 type LayoutProps = {
   yard: AddedYard;
   actions?: React.ReactNode;
-  moving?: boolean;
-  onMove?: (id: string, x: number, y: number) => void;
   onRemove?: (id: string) => void;
-  onYardChange: (yard: AddedYard) => void;
+  onYardChange: (yard: AddedYard) => void | Promise<void>;
 };
 
 const SAVE_MS = 650;
 
-export function InventoryDrawLayout({ yard, actions, moving, onMove, onRemove, onYardChange }: LayoutProps) {
+export const InventoryDrawLayout = forwardRef<InventoryDrawLayoutHandle, LayoutProps>(function InventoryDrawLayout(
+  { yard, actions, onRemove, onYardChange },
+  ref,
+) {
   const [category, setCategory] = useState<YardMarkCategory>("roads");
   const [stamp, setStamp] = useState<DrawStamp | null>(null);
   const [labelText, setLabelText] = useState(text.blankYard.entrance);
@@ -40,11 +45,26 @@ export function InventoryDrawLayout({ yard, actions, moving, onMove, onRemove, o
     [],
   );
 
+  function flushNow() {
+    if (saveAt.current) {
+      clearTimeout(saveAt.current);
+      saveAt.current = null;
+    }
+    return Promise.resolve(onYardChange(latest.current));
+  }
+
+  useImperativeHandle(ref, () => ({
+    flush: () => flushNow(),
+  }));
+
   function queueSave(next: AddedYard) {
     latest.current = next;
     setDraft(next);
     if (saveAt.current) clearTimeout(saveAt.current);
-    saveAt.current = setTimeout(() => onYardChange(latest.current), SAVE_MS);
+    saveAt.current = setTimeout(() => {
+      saveAt.current = null;
+      void onYardChange(latest.current);
+    }, SAVE_MS);
   }
 
   function setWords(value: string) {
@@ -74,8 +94,7 @@ export function InventoryDrawLayout({ yard, actions, moving, onMove, onRemove, o
         <YardSolid
           yard={{ ...draft, spaces: liveSpaces(draft) }}
           layoutDraw
-          moving={moving}
-          stamp={moving ? null : stamp}
+          stamp={stamp}
           onStampPick={setStamp}
           onStampAt={(picked, placement) => {
             setStamp(picked);
@@ -86,7 +105,6 @@ export function InventoryDrawLayout({ yard, actions, moving, onMove, onRemove, o
               item.id === id ? { ...item, x, y } : item,
             );
             queueSave({ ...latest.current, spaces });
-            onMove?.(id, x, y);
           }}
           onRemove={(id) => {
             const spaces = (latest.current.spaces ?? []).map((item) =>
@@ -96,7 +114,7 @@ export function InventoryDrawLayout({ yard, actions, moving, onMove, onRemove, o
             latest.current = next;
             setDraft(next);
             if (saveAt.current) clearTimeout(saveAt.current);
-            onYardChange(next);
+            void onYardChange(next);
             onRemove?.(id);
           }}
           onMarkMove={(id, x, y) => {
@@ -112,7 +130,7 @@ export function InventoryDrawLayout({ yard, actions, moving, onMove, onRemove, o
             latest.current = next;
             setDraft(next);
             if (saveAt.current) clearTimeout(saveAt.current);
-            onYardChange(next);
+            void onYardChange(next);
           }}
           onLabel={(id) => {
             const mark = latest.current.marks?.find((item) => item.id === id);
@@ -143,4 +161,4 @@ export function InventoryDrawLayout({ yard, actions, moving, onMove, onRemove, o
       />
     </div>
   );
-}
+});

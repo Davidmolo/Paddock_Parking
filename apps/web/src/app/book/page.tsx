@@ -1,6 +1,6 @@
 import { MarketingHome } from "@/components/site/marketing-home";
 
-/** Customer marketing website home (paddockparking.com equivalent). */
+/** Phoenix Storage Yards public marketing home. */
 export default function CustomerWebsiteHome() {
   return <MarketingHome />;
 }

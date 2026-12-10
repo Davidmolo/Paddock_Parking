@@ -21,6 +21,7 @@ export type StoredSpace = {
   leaseEnd?: string;
   archived?: boolean;
   text?: string;
+  hasWater?: boolean;
 };
 
 export type StoredMark = {

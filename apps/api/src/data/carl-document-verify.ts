@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { CustomerDocument } from './seed.js';
 import {
@@ -124,6 +124,7 @@ function sha256(buf: Buffer) {
 
 function readFileHit(fullPath: string) {
   if (!existsSync(fullPath)) return undefined;
+  if (!statSync(fullPath).isFile()) return undefined;
   const buf = readFileSync(fullPath);
   if (buf.length < 8) return undefined;
   const file = basename(fullPath);
