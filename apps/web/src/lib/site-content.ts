@@ -20,9 +20,13 @@ export const SITE_THEME = {
 } as const;
 
 export const MARKETING_PHOTOS = {
-  hero: "/marketing/elwood-hero.png",
-  wide: "/marketing/elwood-wide.png",
-  fence: "/marketing/elwood-fence.png",
+  hero: "/marketing/elwood-aerial-hero.png",
+  gallery: [
+    "/marketing/elwood-aerial-lot.png",
+    "/marketing/elwood-aerial-city.png",
+    "/marketing/elwood-aerial-yard.png",
+    "/marketing/elwood-aerial-hero.png",
+  ],
 } as const;
 
 export const SITE_PHONE = "602-922-3737";

@@ -84,27 +84,22 @@ export function MarketingHome() {
         </div>
       </section>
 
-      <section className="bg-white py-12">
-        <div className={`${BOOK_SHELL} grid gap-4 sm:grid-cols-3`}>
-          {[MARKETING_PHOTOS.wide, MARKETING_PHOTOS.fence, MARKETING_PHOTOS.hero].map(
-            (src, i) => (
-              <div
-                key={src}
-                className={cn(
-                  "overflow-hidden rounded-xl border border-slate-100",
-                  i === 0 && "sm:col-span-2 sm:row-span-1",
-                )}
-              >
-                <Image
-                  src={src}
-                  alt=""
-                  width={800}
-                  height={500}
-                  className="h-44 w-full object-cover sm:h-52"
-                />
-              </div>
-            ),
-          )}
+      <section className="bg-white py-12 sm:py-14">
+        <div className={`${BOOK_SHELL} grid gap-4 sm:grid-cols-2 lg:grid-cols-4`}>
+          {MARKETING_PHOTOS.gallery.map((src) => (
+            <div
+              key={src}
+              className="overflow-hidden rounded-xl border border-slate-100"
+            >
+              <Image
+                src={src}
+                alt="Aerial view of Phoenix Storage Yards at 925 Elwood"
+                width={800}
+                height={600}
+                className="aspect-[4/3] w-full object-cover"
+              />
+            </div>
+          ))}
         </div>
       </section>
 
