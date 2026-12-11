@@ -1,11 +1,16 @@
 import { createTransport, type Transporter } from 'nodemailer';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  PUBLIC_SITE_EMAIL,
+  PUBLIC_SITE_PHONE,
+} from '../constants/public-contact';
 
 const NAVY = '#0b1846';
 const ORANGE = '#f39a2c';
 const APP_NAME = 'Phoenix Storage Yards';
 const LOGO = join(dirname(fileURLToPath(import.meta.url)), 'phoenix-logo.png');
+const MAIL_SIGNOFF = `${APP_NAME}\n${PUBLIC_SITE_PHONE} · ${PUBLIC_SITE_EMAIL}`;
 
 function required(name: string) {
   const value = process.env[name]?.trim();
@@ -52,7 +57,7 @@ function emailHtml(body: string, action?: { href: string; label: string }) {
         <tr><td style="padding:20px 28px 28px;font-family:Arial,sans-serif;color:${NAVY};font-size:16px;line-height:1.5">
           ${body}
           ${button}
-          <p style="margin:28px 0 0;font-size:12px;color:#5b6b7c">${APP_NAME}</p>
+          <p style="margin:28px 0 0;font-size:12px;color:#5b6b7c">${APP_NAME}<br>${escapeHtml(PUBLIC_SITE_PHONE)} · <a href="mailto:${escapeHtml(PUBLIC_SITE_EMAIL)}" style="color:#5b6b7c">${escapeHtml(PUBLIC_SITE_EMAIL)}</a></p>
         </td></tr>
       </table>
     </td></tr>
@@ -96,7 +101,7 @@ export async function sendPortalInviteEmail(opts: {
       '',
       'If you did not expect this email, you can ignore it.',
       '',
-      APP_NAME,
+      MAIL_SIGNOFF,
     ].join('\n'),
     html: emailHtml(
       `<p style="margin:0 0 12px">Hi ${escapeHtml(contact)},</p>
@@ -132,7 +137,7 @@ export async function sendBookingNote(opts: {
     to: opts.to,
     subject,
     attachments: [logoAttachment],
-    text: [`Hi ${contact},`, '', line, '', opts.approved ? portalUrl : '', APP_NAME].filter(Boolean).join('\n'),
+    text: [`Hi ${contact},`, '', line, '', opts.approved ? portalUrl : '', MAIL_SIGNOFF].filter(Boolean).join('\n'),
     html: emailHtml(
       `<p style="margin:0 0 12px">Hi ${escapeHtml(contact)},</p><p style="margin:0">${escapeHtml(line)}</p>`,
       opts.approved ? { href: portalUrl, label: 'Open the portal' } : undefined,
@@ -166,7 +171,7 @@ export async function sendManualInvoiceEmail(opts: {
       '',
       opts.portalUrl,
       '',
-      APP_NAME,
+      MAIL_SIGNOFF,
     ].join('\n'),
     html: emailHtml(
       `<p style="margin:0 0 12px">Hi ${escapeHtml(contact)},</p>

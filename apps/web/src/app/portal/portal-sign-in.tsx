@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { ApiError, endpoints } from "@/lib/api";
 import { text } from "@/constants/text";
+import { SITE_EMAIL, SITE_PHONE, SITE_PHONE_TEL } from "@/lib/site-content";
 import type { PortalSignInProps } from "./types";
 
 export function PortalSignIn({ onSignedIn }: PortalSignInProps) {
@@ -202,13 +203,21 @@ export function PortalSignIn({ onSignedIn }: PortalSignInProps) {
                 >
                   {text.portal.forgot}
                 </button>
-                <p className="mt-3">
+                <p className="mt-3 text-sm text-[#64748b]">
                   {text.portal.noAccount}{" "}
                   <a
-                    href="mailto:info@paddockparking.com"
+                    href={`mailto:${SITE_EMAIL}`}
                     className="font-medium text-[#0b1846] underline"
                   >
-                    {text.portal.contact}
+                    {SITE_EMAIL}
+                  </a>
+                </p>
+                <p className="mt-2 text-sm text-[#64748b]">
+                  <a
+                    href={SITE_PHONE_TEL}
+                    className="font-medium text-[#0b1846] underline"
+                  >
+                    {SITE_PHONE}
                   </a>
                 </p>
                 <Link

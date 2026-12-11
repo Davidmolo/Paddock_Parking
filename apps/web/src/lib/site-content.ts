@@ -32,9 +32,9 @@ export const MARKETING_PHOTOS = {
   ],
 } as const;
 
-export const SITE_PHONE = "602-922-3737";
-export const SITE_PHONE_TEL = "tel:6029223737";
-export const SITE_EMAIL = "hello@phoenixstorageyards.com";
+export const SITE_PHONE = "(520) 329-7920";
+export const SITE_PHONE_TEL = "tel:+15203297920";
+export const SITE_EMAIL = "info@phoenixstorageyards.com";
 
 export const SERVICES = [
   {
