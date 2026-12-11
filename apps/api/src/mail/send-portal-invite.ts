@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import {
   PUBLIC_SITE_EMAIL,
   PUBLIC_SITE_PHONE,
-} from '../constants/public-contact';
+} from '../constants/public-contact.js';
 
 const NAVY = '#0b1846';
 const ORANGE = '#f39a2c';
