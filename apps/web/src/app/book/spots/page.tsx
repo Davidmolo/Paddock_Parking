@@ -13,6 +13,7 @@ import { catalogEntry } from "@/lib/property-catalog";
 import {
   isPublicWebsitePropertyId,
   PUBLIC_WEBSITE_YARD_ID,
+  SITE_PHONE,
   SITE_PHONE_TEL,
 } from "@/lib/site-content";
 
@@ -370,7 +371,7 @@ export default function BookLandingPage() {
               href={SITE_PHONE_TEL}
               className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-6 py-3 text-sm font-bold text-[var(--site-ink)]"
             >
-              Call 602-922-3737
+              Call {SITE_PHONE}
             </a>
             <Link
               href="/book"

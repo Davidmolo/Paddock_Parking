@@ -108,6 +108,27 @@ export function acreBox(acres: number) {
   return { length: (STRIP * strips) / 1.5, width: DEPTH / 1.5 };
 }
 
+/** Default Paddock strip orientation plus a 90° rotation for narrow yards. */
+export function acreSpans(acres: number): Array<{ length: number; width: number }> {
+  const base = acreBox(acres);
+  const flipped = { length: base.width, width: base.length };
+  if (Math.abs(base.length - flipped.length) < 0.01) return [base];
+  return [base, flipped];
+}
+
+export function acreFeetForLay(
+  acres: number,
+  lay: "h" | "v",
+  custom?: { length: number; width: number } | null,
+) {
+  let size =
+    custom && custom.length > 0 && custom.width > 0
+      ? { length: custom.length, width: custom.width }
+      : acreBox(acres);
+  if (lay === "v") size = { length: size.width, width: size.length };
+  return size;
+}
+
 export function acreFeet(acres: number) {
   return acreBox(acres).length;
 }

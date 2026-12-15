@@ -22,7 +22,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Segmented } from "@/components/ui/segmented";
 import { cn, formatFeet } from "@/lib/utils";
 import { ACRE_COLORS, effectiveAcres } from "@/lib/lot-layout";
-import { AddSpaces, AddYardForm, liveSpaces, loadYards, saveYards, spaceTone, yardTitle, YardSolid } from "@/components/lots/blank-yard";
+import {
+  AddSpaces,
+  AddYardForm,
+  liveSpaces,
+  loadYards,
+  saveYards,
+  spaceCenterFeet,
+  spaceTone,
+  yardTitle,
+  YardSolid,
+} from "@/components/lots/blank-yard";
 import {
   InventoryDrawLayout,
   type InventoryDrawLayoutHandle,
@@ -114,6 +124,7 @@ export default function LotsPage() {
   const [redraw, setRedraw] = useState(false);
   const drawLayoutRef = useRef<InventoryDrawLayoutHandle>(null);
   const [spaceId, setSpaceId] = useState<string | null>(null);
+  const [addAnchor, setAddAnchor] = useState<{ x: number; y: number } | null>(null);
   const [dropSpace, setDropSpace] = useState<YardSpace | null>(null);
 
   const { data, isPending } = useQuery({
@@ -156,7 +167,9 @@ export default function LotsPage() {
     const hit = SITE_PLAN_OPTIONS.find((o) => o.propertyId === propertyId);
     if (hit) {
       setMapYardId(hit.propertyId);
-      setCustomId(null);
+      setCustomId(
+        PADDOCK_EDITOR.has(hit.propertyId) ? hit.propertyId : null,
+      );
       setAdding(false);
       setEditingId(null);
       setSpacing(false);
@@ -197,9 +210,18 @@ export default function LotsPage() {
   }, [yardRows, queryClient, refreshProperties]);
 
   const customYard = yards.find((yard) => yard.id === customId) ?? null;
+  const paddockYard = useMemo(
+    () =>
+      PADDOCK_EDITOR.has(mapYardId)
+        ? yards.find((yard) => yard.id === mapYardId) ?? null
+        : null,
+    [mapYardId, yards],
+  );
+  /** Saved plan from the API — not the static yard-maps iframe. */
+  const mapYard = customYard ?? paddockYard;
   const showDrawnYardMap = Boolean(
-    customYard &&
-      (customYard.id.startsWith("yard-") || PADDOCK_EDITOR.has(customYard.id)),
+    mapYard &&
+      (mapYard.id.startsWith("yard-") || PADDOCK_EDITOR.has(mapYard.id)),
   );
   const editorYardId = customYard?.id ?? (PADDOCK_EDITOR.has(mapYardId) ? mapYardId : null);
   const editing = yards.find((yard) => yard.id === editingId) ?? null;
@@ -207,6 +229,10 @@ export default function LotsPage() {
   const spaceOpen = Boolean(customYard && spacing);
   const spaceOn = usePresence(spaceOpen, 180);
   const openSpace = customYard?.spaces?.find((item) => item.id === spaceId) ?? null;
+  const placeAt =
+    customYard && openSpace
+      ? spaceCenterFeet(customYard, openSpace)
+      : addAnchor;
 
   useEffect(() => {
     if (!spacing && !redraw) return;
@@ -228,16 +254,15 @@ export default function LotsPage() {
       !customId && !adding && !editing && PADDOCK_EDITOR.has(activePlan.propertyId)
         ? activePlan.propertyId
         : null;
-    if ((!customYard && !paddockId) || adding || editing) return null;
-    const toggleRedraw = async () => {
+    if ((!mapYard && !paddockId) || adding || editing) return null;
+    const toggleRedraw = () => {
       setSpaceId(null);
       if (inRedraw) {
-        try {
-          await drawLayoutRef.current?.flush();
-        } catch {
-          /* still exit redraw so staff are not stuck */
-        }
+        const pending = drawLayoutRef.current?.flush();
         setRedraw(false);
+        void pending?.catch(() => {
+          /* save failed — redraw still closes */
+        });
         void queryClient.invalidateQueries({ queryKey: ["lots"] });
         return;
       }
@@ -255,6 +280,7 @@ export default function LotsPage() {
     };
   const openAdd = () => {
       setSpaceId(null);
+      setAddAnchor(null);
       if (paddockId) {
         if (!yards.some((yard) => yard.id === paddockId)) return;
         setView("map");
@@ -282,7 +308,7 @@ export default function LotsPage() {
             "h-7 rounded-full px-3 text-xs font-semibold",
             inRedraw ? "bg-[var(--ink)] text-white" : "text-[var(--muted)] hover:bg-[var(--surface-muted)]",
           )}
-          onClick={() => void toggleRedraw()}
+          onClick={toggleRedraw}
         >
           {inRedraw ? text.blankYard.redrawDone : text.blankYard.redraw}
         </button>
@@ -304,8 +330,8 @@ export default function LotsPage() {
   }
 
   function saveMarks(marks: NonNullable<AddedYard["marks"]>) {
-    if (!customYard) return;
-    const yard = { ...customYard, marks };
+    if (!mapYard) return;
+    const yard = { ...mapYard, marks };
     void persistYard(
       yard,
       yards.map((item) => (item.id === yard.id ? yard : item)),
@@ -313,8 +339,8 @@ export default function LotsPage() {
   }
 
   function saveSpaces(spaces: YardSpace[]) {
-    if (!customYard) return;
-    const yard = { ...customYard, spaces };
+    if (!mapYard) return;
+    const yard = { ...mapYard, spaces };
     void persistYard(
       yard,
       yards.map((item) => (item.id === yard.id ? yard : item)),
@@ -322,14 +348,17 @@ export default function LotsPage() {
   }
 
   function removeSpace(id: string) {
-    if (!customYard) return;
-    const spaces = (customYard.spaces ?? []).map((item) =>
+    if (!mapYard) return;
+    const spaces = (mapYard.spaces ?? []).map((item) =>
       item.id === id ? { ...item, archived: true } : item,
     );
-    const yard = { ...customYard, spaces };
+    const yard = { ...mapYard, spaces };
     const next = yards.map((item) => (item.id === yard.id ? yard : item));
     remember(next);
-    void endpoints.archiveYardSpace(customYard.id, id).then(() => persistYard(yard, next));
+    void (async () => {
+      await endpoints.archiveYardSpace(mapYard.id, id);
+      await persistYard(yard, next);
+    })();
   }
 
   const planScoped = !customId && propertyId !== "all" && propertyId !== activePlan.propertyId;
@@ -340,8 +369,14 @@ export default function LotsPage() {
   });
   const mapLots = useMemo(() => {
     const source = planScoped ? (planRows ?? []) : lots;
-    return source.filter((lot) => lot.propertyId === activePlan.propertyId);
-  }, [lots, planRows, planScoped, activePlan.propertyId]);
+    const onPlan = source.filter((lot) => lot.propertyId === activePlan.propertyId);
+    const yardRow = yards.find((yard) => yard.id === activePlan.propertyId);
+    if (!yardRow) return onPlan;
+    const archived = new Set(
+      (yardRow.spaces ?? []).filter((space) => space.archived).map((space) => space.id),
+    );
+    return archived.size ? onPlan.filter((lot) => !archived.has(lot.id)) : onPlan;
+  }, [lots, planRows, planScoped, activePlan.propertyId, yards]);
 
   const [draftStatus, setDraftStatus] = useState<LotStatus>("available");
   const [draftRate, setDraftRate] = useState("");
@@ -714,34 +749,45 @@ export default function LotsPage() {
                     : undefined
                 }
               />
-            ) : showDrawnYardMap && customYard ? (
+            ) : showDrawnYardMap && mapYard ? (
               redraw ? (
                 <InventoryDrawLayout
                   ref={drawLayoutRef}
-                  yard={customYard}
+                  yard={mapYard}
                   onRemove={(id) => {
-                    void endpoints.archiveYardSpace(customYard.id, id);
+                    void endpoints.archiveYardSpace(mapYard.id, id);
                   }}
                   actions={yardActions(true)}
                   onYardChange={(next) => {
                     const rolled = yards.map((item) => (item.id === next.id ? next : item));
                     remember(rolled);
+                    if (!customId) setCustomId(next.id);
                     return persistYard(next, rolled);
                   }}
                 />
               ) : (
                 <YardSolid
-                  yard={{ ...customYard, spaces: liveSpaces(customYard) }}
+                  yard={{ ...mapYard, spaces: liveSpaces(mapYard) }}
                   actions={yardActions(false)}
                   onOpen={(id) => {
+                    if (!customId) setCustomId(mapYard.id);
+                    const hit = mapYard.spaces?.find((item) => item.id === id);
+                    setAddAnchor(hit ? spaceCenterFeet(mapYard, hit) : null);
                     setSpaceId(id);
+                    setSpacing(true);
+                  }}
+                  onPadClick={(x, y) => {
+                    if (!customId) setCustomId(mapYard.id);
+                    setAddAnchor({ x, y });
+                    setSpaceId(null);
+                    setRedraw(false);
                     setSpacing(true);
                   }}
                   onRemove={removeSpace}
                   onMarkMove={(id, x, y) =>
-                    saveMarks((customYard.marks ?? []).map((item) => (item.id === id ? { ...item, x, y } : item)))
+                    saveMarks((mapYard.marks ?? []).map((item) => (item.id === id ? { ...item, x, y } : item)))
                   }
-                  onMarkRemove={(id) => saveMarks((customYard.marks ?? []).filter((item) => item.id !== id))}
+                  onMarkRemove={(id) => saveMarks((mapYard.marks ?? []).filter((item) => item.id !== id))}
                 />
               )
             ) : (
@@ -850,7 +896,10 @@ export default function LotsPage() {
             spaceOn.leaving ? "fade-out" : "fade-in",
           )}
           role="presentation"
-          onClick={() => setSpacing(false)}
+          onClick={() => {
+            setSpacing(false);
+            setAddAnchor(null);
+          }}
         >
           <div
             role="dialog"
@@ -872,17 +921,27 @@ export default function LotsPage() {
                   </p>
                 ) : null}
               </div>
-              <Button variant="ghost" size="sm" onClick={() => setSpacing(false)} aria-label={text.blankYard.spaceDone}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSpacing(false);
+                  setAddAnchor(null);
+                }}
+                aria-label={text.blankYard.spaceDone}
+              >
                 <X className="h-4 w-4" />
               </Button>
             </div>
             <AddSpaces
               yard={customYard}
               space={openSpace}
+              placeAt={placeAt}
               customers={people}
               onSave={(spaces) => {
                 saveSpaces(spaces);
                 setSpacing(false);
+                setAddAnchor(null);
               }}
               onClear={() => setSpaceId(null)}
             />
@@ -1081,12 +1140,12 @@ export default function LotsPage() {
               item.id === dropSpace.id ? { ...item, archived: true } : item,
             );
             const yard = { ...customYard, spaces };
-            void endpoints.archiveYardSpace(customYard.id, dropSpace.id).then(() =>
-              persistYard(
-                yard,
-                yards.map((item) => (item.id === yard.id ? yard : item)),
-              ),
-            );
+            const next = yards.map((item) => (item.id === yard.id ? yard : item));
+            remember(next);
+            void (async () => {
+              await endpoints.archiveYardSpace(customYard.id, dropSpace.id);
+              await persistYard(yard, next);
+            })();
             if (spaceId === dropSpace.id) setSpacing(false);
             setDropSpace(null);
           }}

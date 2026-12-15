@@ -20,9 +20,9 @@ export type GateShape = "gate" | "gate_n" | "gate_e" | "gate_s" | "gate_w";
 
 export type TreeShape = "tree_single" | "tree_row";
 
-export type AcreShape = "0.25" | "0.5" | "1" | "2" | "3" | "4" | "5";
+export type AcreShape = "0.25" | "0.5" | "1" | "2" | "3" | "4" | "5" | "custom";
 
-export type LabelShape = "entrance";
+export type LabelShape = "entrance" | "water";
 
 export type YardMarkShape = RoadShape | GateShape | TreeShape | AcreShape | LabelShape;
 
@@ -39,9 +39,15 @@ export type YardMark = {
   text?: string;
 };
 
+export type AcreLay = "h" | "v";
+
 export type DrawStamp = {
   category: YardMarkCategory;
   shape: YardMarkShape;
   facing?: CompassFacing;
   text?: string;
+  /** Default horizontal — long edge along the yard length. */
+  acreLay?: AcreLay;
+  acreLength?: number;
+  acreWidth?: number;
 };

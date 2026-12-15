@@ -90,15 +90,15 @@ export const InventoryDrawLayout = forwardRef<InventoryDrawLayoutHandle, LayoutP
 
   return (
     <div className="flex h-[min(78vh,720px)] min-h-[420px] overflow-hidden rounded-2xl border border-[var(--border)] bg-[#dde7d0]">
-      <div className="min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <YardSolid
           yard={{ ...draft, spaces: liveSpaces(draft) }}
           layoutDraw
           stamp={stamp}
           onStampPick={setStamp}
           onStampAt={(picked, placement) => {
-            setStamp(picked);
             placeAt(picked, placement);
+            setStamp(null);
           }}
           onMove={(id, x, y) => {
             const spaces = (latest.current.spaces ?? []).map((item) =>

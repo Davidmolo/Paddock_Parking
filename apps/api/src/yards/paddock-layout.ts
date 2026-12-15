@@ -226,7 +226,25 @@ export function ensurePaddockLayouts(state: { yards: StoredYard[]; lots: Lot[]; 
     }
     if (!generated(state.yards[at])) continue;
     const kept = state.yards[at];
-    state.yards[at] = { ...plan, lease: kept.lease, leaseName: kept.leaseName, leaseFile: kept.leaseFile };
+    const archived = new Map(
+      (kept.spaces ?? []).filter((space) => space.archived).map((space) => [space.id, space]),
+    );
+    const spaces = [
+      ...plan.spaces.map((space) =>
+        archived.has(space.id) ? { ...space, archived: true } : space,
+      ),
+      ...(kept.spaces ?? []).filter(
+        (space) => space.archived && !plan.spaces.some((row) => row.id === space.id),
+      ),
+    ];
+    state.yards[at] = {
+      ...plan,
+      spaces,
+      marks: kept.marks?.length ? kept.marks : plan.marks,
+      lease: kept.lease,
+      leaseName: kept.leaseName,
+      leaseFile: kept.leaseFile,
+    };
     added = true;
   }
   return added;

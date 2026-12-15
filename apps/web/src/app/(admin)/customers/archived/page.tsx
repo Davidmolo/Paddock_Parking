@@ -63,8 +63,7 @@ export default function CustomersArchivedPage() {
                 <thead className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">
                   <tr>
                     <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3">{text.admin.customersColEmail}</th>
-                    <th className="px-4 py-3">{text.admin.customersColPhone}</th>
+                    <th className="px-4 py-3">{text.admin.customersColContact}</th>
                     <th className="px-4 py-3">Yard</th>
                     <th className="px-4 py-3" />
                   </tr>
@@ -79,10 +78,10 @@ export default function CustomersArchivedPage() {
                         />
                       </td>
                       <td className="px-4 py-3">
-                        <CustomerEmailCell email={row.email} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <CustomerPhoneCell phone={row.phone} />
+                        <div className="grid gap-0.5">
+                          <CustomerEmailCell email={row.email} />
+                          <CustomerPhoneCell phone={row.phone} />
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <YardCell

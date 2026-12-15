@@ -311,8 +311,7 @@ export const text = {
     customersStatsActiveArchived: "active tenants ·",
     customersStatsArchivedSuffix: "archived in system",
     customersSearchPlaceholder: "Search company, contact, email, or phone…",
-    customersColEmail: "Email",
-    customersColPhone: "Phone",
+    customersColContact: "Contact",
     globalSearchPlaceholder: "Search customers, onboarding, invoices…",
     globalSearchLoading: "Searching…",
     globalSearchEmpty: "No matches",
@@ -556,6 +555,7 @@ export const text = {
     redrawDone: "Done",
     redrawMoveHint:
       "Drag lots, roads, gates, and trees to move. Drag down to the red bar to remove. Pick a stamp to place. Tap Done when finished.",
+    redrawTrashHint: "Drag here to remove from the yard",
     spaceWaterLabel: "Water on site",
     spaceWaterHint: "Shows a blue W on the map for this parcel.",
     drawTitle: "Inventory draw",
@@ -601,7 +601,18 @@ export const text = {
       "4": "4 ac",
       "5": "5 ac",
       entrance: "Area",
+      water: "Water on site",
     },
+    acreLayHorizontal: "Horizontal",
+    acreLayVertical: "Vertical",
+    acreLayHint:
+      "Acres place with the long edge horizontal by default. Check vertical to rotate 90° on the map.",
+    acreCustomSize: "Custom length and width (ft)",
+    acrePlaceCustom: "Place this size on map",
+    acrePlaceCustomHint:
+      "Type length and width, tap the button above, then click or drag on the yard. Green preview means it fits.",
+    parcelSqftHint:
+      "Sq ft is from the county parcel outline on your map link. Google Measure totals can differ when your polygon is not the same shape.",
     labelWords: "Words",
     labelHint: "Type a name for a portion, such as Parking lots. Click that part of the yard. Drag the words to move them. Click them again to change the words.",
     entrance: "Entrance",
@@ -643,7 +654,8 @@ export const text = {
     spaceCount: "How many",
     spaceAdd: "Add these spaces",
     spaceDone: "Done",
-    spaceNeed: "Enter how many, and a length and width greater than zero.",
+    spaceNeed:
+      "Pick an acre size, or enter both length and width in feet (greater than zero).",
     spaceFit: "That many spaces do not fit on this land.",
     spacesWord: "spaces",
     measuring: "Measuring…",

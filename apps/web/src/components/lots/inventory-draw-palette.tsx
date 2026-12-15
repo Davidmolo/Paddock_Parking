@@ -1,9 +1,9 @@
 "use client";
 
-import type { DragEvent } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { text } from "@/constants/text";
-import { cn } from "@/lib/utils";
-import type { DrawStamp, YardMarkCategory, YardMarkShape } from "./yard-design-types";
+import { cn, formatFeetInput } from "@/lib/utils";
+import type { AcreLay, AcreShape, DrawStamp, YardMarkCategory, YardMarkShape } from "./yard-design-types";
 import { drawCategoryLabel, drawShapeLabel } from "./inventory-draw-labels";
 
 const BLANK_DRAG =
@@ -16,7 +16,7 @@ const SHAPES: Record<YardMarkCategory, YardMarkShape[]> = {
   gates: ["gate"],
   acres: ["0.25", "0.5", "1", "2", "3", "4", "5"],
   trees: ["tree_single", "tree_row"],
-  labels: ["entrance"],
+  labels: ["entrance", "water"],
 };
 
 type PaletteProps = {
@@ -31,6 +31,67 @@ type PaletteProps = {
 
 export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, labelText, onLabelText, onLabelTarget }: PaletteProps) {
   const shapes = SHAPES[category] ?? SHAPES.roads;
+  const [acreLay, setAcreLay] = useState<AcreLay>("h");
+  const [customLong, setCustomLong] = useState("");
+  const [customWide, setCustomWide] = useState("");
+
+  useEffect(() => {
+    if (stamp?.category !== "acres") return;
+    setAcreLay(stamp.acreLay === "v" ? "v" : "h");
+    if (stamp.shape !== "custom") return;
+    setCustomLong(stamp.acreLength != null && stamp.acreLength > 0 ? formatFeetInput(stamp.acreLength) : "");
+    setCustomWide(stamp.acreWidth != null && stamp.acreWidth > 0 ? formatFeetInput(stamp.acreWidth) : "");
+  }, [stamp?.category, stamp?.shape, stamp?.acreLay, stamp?.acreLength, stamp?.acreWidth]);
+
+  function mergeAcre(shape: AcreShape): DrawStamp {
+    const long = Number(customLong);
+    const wide = Number(customWide);
+    return {
+      category: "acres",
+      shape,
+      acreLay,
+      ...(long > 0 && wide > 0 ? { acreLength: long, acreWidth: wide } : {}),
+    };
+  }
+
+  function pickLay(lay: AcreLay) {
+    setAcreLay(lay);
+    if (stamp?.category === "acres") onStamp({ ...stamp, acreLay: lay });
+  }
+
+  function customReady(long = customLong, wide = customWide) {
+    const l = Number(long);
+    const w = Number(wide);
+    return l > 0 && w > 0 ? { l, w } : null;
+  }
+
+  function customStamp(long = customLong, wide = customWide): DrawStamp | null {
+    const ok = customReady(long, wide);
+    if (!ok) return null;
+    return {
+      category: "acres",
+      shape: "custom",
+      acreLay,
+      acreLength: ok.l,
+      acreWidth: ok.w,
+    };
+  }
+
+  function pushCustom(long: string, wide: string) {
+    setCustomLong(long);
+    setCustomWide(wide);
+    const picked = customStamp(long, wide);
+    if (picked) {
+      onStamp(picked);
+      return;
+    }
+    if (stamp?.category === "acres" && stamp.shape === "custom") onStamp(null);
+  }
+
+  function placeCustom() {
+    const picked = customStamp();
+    if (picked) onStamp(picked);
+  }
 
   function pickGate(event: DragEvent, facing: "s" | "e") {
     const picked = { category: "gates" as const, shape: "gate" as const, facing };
@@ -100,9 +161,75 @@ export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, lab
             <span className="mt-1 block font-normal leading-5 text-[var(--muted)]">{text.blankYard.labelHint}</span>
           </label>
         ) : null}
+        {category === "acres" ? (
+          <div className="mb-3 space-y-3">
+            <div className="flex flex-wrap gap-4 text-sm font-semibold text-[var(--ink)]">
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-[var(--border)]"
+                  checked={acreLay === "h"}
+                  onChange={() => pickLay("h")}
+                />
+                {text.blankYard.acreLayHorizontal}
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-[var(--border)]"
+                  checked={acreLay === "v"}
+                  onChange={() => pickLay("v")}
+                />
+                {text.blankYard.acreLayVertical}
+              </label>
+            </div>
+            <p className="text-xs leading-5 text-[var(--muted)]">{text.blankYard.acreLayHint}</p>
+            <div className="space-y-1.5">
+              <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
+                {text.blankYard.acreCustomSize}
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  inputMode="decimal"
+                  aria-label={text.blankYard.length}
+                  placeholder={text.blankYard.length}
+                  value={customLong}
+                  onChange={(e) => pushCustom(e.target.value, customWide)}
+                  className="h-9 rounded-lg border border-[var(--border)] bg-white px-2 text-sm font-medium"
+                />
+                <input
+                  inputMode="decimal"
+                  aria-label={text.blankYard.width}
+                  placeholder={text.blankYard.width}
+                  value={customWide}
+                  onChange={(e) => pushCustom(customLong, e.target.value)}
+                  className="h-9 rounded-lg border border-[var(--border)] bg-white px-2 text-sm font-medium"
+                />
+              </div>
+              <button
+                type="button"
+                disabled={!customReady()}
+                onClick={placeCustom}
+                className={cn(
+                  "h-10 w-full rounded-xl border text-sm font-semibold transition",
+                  customReady() && stamp?.category === "acres" && stamp.shape === "custom"
+                    ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                    : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--ink)] hover:border-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-45",
+                )}
+              >
+                {text.blankYard.acrePlaceCustom}
+              </button>
+              <p className="text-xs leading-5 text-[var(--muted)]">{text.blankYard.acrePlaceCustomHint}</p>
+            </div>
+          </div>
+        ) : null}
         {category === "gates" ? null : (
         <ul className="grid grid-cols-2 gap-2">
           {shapes.map((shape) => {
+            const picked =
+              category === "acres"
+                ? mergeAcre(shape as AcreShape)
+                : { category, shape, text: category === "labels" ? labelText : undefined };
             const active = stamp?.category === category && stamp.shape === shape;
             return (
               <li key={shape}>
@@ -110,7 +237,6 @@ export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, lab
                   type="button"
                   draggable
                   onDragStart={(e) => {
-                    const picked = { category, shape, text: category === "labels" ? labelText : undefined };
                     e.dataTransfer.setData("application/x-yard-stamp", JSON.stringify(picked));
                     e.dataTransfer.effectAllowed = "move";
                     const ghost = new Image();
@@ -121,7 +247,7 @@ export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, lab
                   }}
                   onClick={() => {
                     onLabelTarget(null);
-                    onStamp(active ? null : { category, shape, text: category === "labels" ? labelText : undefined });
+                    onStamp(active ? null : picked);
                   }}
                   className={cn(
                     "flex h-16 w-full flex-col items-center justify-center rounded-xl border px-2 text-center text-xs font-semibold",
@@ -250,7 +376,16 @@ function ShapeIcon({ category, shape }: { category: YardMarkCategory; shape: Yar
   if (category === "acres") {
     return <span className="text-sm font-bold tabular-nums">{shape} ac</span>;
   }
-  if (category === "labels") return null;
+  if (category === "labels") {
+    if (shape === "water") {
+      return (
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-500 text-xs font-extrabold text-white">
+          W
+        </span>
+      );
+    }
+    return null;
+  }
   return (
     <svg viewBox="0 0 24 24" className="h-6 w-6 text-emerald-600" aria-hidden>
       <circle cx="12" cy="8" r="6" fill="currentColor" />

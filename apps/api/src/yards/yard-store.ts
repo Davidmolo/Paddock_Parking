@@ -126,8 +126,12 @@ function writePaddock(store: YardStore, yard: StoredYard) {
   const previous = store.yards.find((item) => item.id === yard.id);
   const incoming = yard.spaces ?? [];
   const seen = new Set(incoming.map((space) => space.id));
+  const prevById = new Map((previous?.spaces ?? []).map((space) => [space.id, space]));
   const spaces = [
-    ...incoming,
+    ...incoming.map((space) => {
+      if (!space.archived && prevById.get(space.id)?.archived) return { ...space, archived: true };
+      return space;
+    }),
     ...(previous?.spaces ?? []).filter((space) => !seen.has(space.id)),
   ];
   const row = { ...yard, marks: yard.marks ?? previous?.marks, spaces, archived: false };

@@ -37,6 +37,7 @@ export const DRAW_SHAPE_LABELS: Record<YardMarkShape, string> = {
   "4": "4 ac",
   "5": "5 ac",
   entrance: "Area",
+  water: "Water on site",
 };
 
 export function drawCategoryLabel(category: YardMarkCategory) {

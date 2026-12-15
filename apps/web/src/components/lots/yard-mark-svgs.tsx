@@ -295,6 +295,24 @@ export function YardMarkGraphic({
       [px + w, py + h],
       [px, py + h],
     ];
+    if (mark.shape === "water") {
+      const [lx, ly] = iso(cx, cy, SURFACE + 10);
+      return (
+        <g key={key} data-mark={mark.id} pointerEvents={hit}>
+          {hit === "auto" ? <polygon points={chain(box, SURFACE)} fill="transparent" /> : null}
+          <circle cx={lx} cy={ly} r={11} fill="#0ea5e9" fillOpacity={0.92} pointerEvents={hit} />
+          <text
+            x={lx}
+            y={ly + 4}
+            textAnchor="middle"
+            pointerEvents="none"
+            style={{ font: "800 11px Inter, sans-serif", fill: "#fff" }}
+          >
+            W
+          </text>
+        </g>
+      );
+    }
     return (
       <g key={key} data-mark={mark.id} pointerEvents={hit}>
         {hit === "auto" ? <polygon points={chain(box, SURFACE)} fill="transparent" /> : null}

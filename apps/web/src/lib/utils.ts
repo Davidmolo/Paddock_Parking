@@ -26,3 +26,9 @@ export function occupancyRate(occupied: number, total: number) {
 export function formatFeet(value: number) {
   return Math.round(value);
 }
+
+/** Length/width fields in Add spaces — one decimal, no float noise from acre presets. */
+export function formatFeetInput(value: number) {
+  if (!Number.isFinite(value) || value <= 0) return "";
+  return (Math.round(value * 10) / 10).toFixed(1);
+}

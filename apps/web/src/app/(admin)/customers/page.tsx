@@ -384,55 +384,58 @@ export default function CustomersPage() {
             {paging.slice.map(({ customer, gaps }) => {
               return (
                 <StaggerItem key={customer.id}>
-                  <Link href={`/customers/${customer.id}`}>
-                    <Card>
-                      <CardBody className="space-y-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <CustomerCompanyCell customer={customer} />
-                          <StatusCell status={customer.paymentStatus} />
+                  <Card>
+                    <Link
+                      href={`/customers/${customer.id}`}
+                      aria-label={customer.name.trim() || customer.contactName.trim() || customer.email.trim()}
+                      className="absolute inset-0"
+                    />
+                    <CardBody className="pointer-events-none relative z-10 space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <CustomerCompanyCell customer={customer} />
+                        <StatusCell status={customer.paymentStatus} />
+                      </div>
+                      <div className="pointer-events-auto grid gap-1 text-sm">
+                        <CustomerEmailCell email={customer.email} />
+                        <CustomerPhoneCell phone={customer.phone} />
+                      </div>
+                      <GapsCell gaps={gaps} />
+                      <div className="grid grid-cols-1 gap-2 text-sm min-[480px]:grid-cols-3">
+                        <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
+                            Yard
+                          </p>
+                          <YardCell propertyId={customer.propertyId} yards={properties} />
                         </div>
-                        <div className="grid gap-1 text-sm">
-                          <CustomerEmailCell email={customer.email} />
-                          <CustomerPhoneCell phone={customer.phone} />
+                        <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
+                            Balance
+                          </p>
+                          <p
+                            className={cn(
+                              "mt-0.5 font-medium",
+                              customer.balanceDue > 0 && "text-rose-600",
+                            )}
+                          >
+                            {formatCurrency(customer.balanceDue)}
+                          </p>
                         </div>
-                        <GapsCell gaps={gaps} />
-                        <div className="grid grid-cols-1 gap-2 text-sm min-[480px]:grid-cols-3">
-                          <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2">
-                            <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
-                              Yard
-                            </p>
-                            <YardCell propertyId={customer.propertyId} yards={properties} />
-                          </div>
-                          <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2">
-                            <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
-                              Balance
-                            </p>
-                            <p
-                              className={cn(
-                                "mt-0.5 font-medium",
-                                customer.balanceDue > 0 && "text-rose-600",
-                              )}
-                            >
-                              {formatCurrency(customer.balanceDue)}
-                            </p>
-                          </div>
-                          <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2">
-                            <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
-                              Deposit
-                            </p>
-                            <p className="mt-0.5 font-medium">
-                              {formatCurrency(customer.securityDeposit)}
-                            </p>
-                          </div>
+                        <div className="rounded-xl bg-[var(--surface-muted)] px-3 py-2">
+                          <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--muted)]">
+                            Deposit
+                          </p>
+                          <p className="mt-0.5 font-medium">
+                            {formatCurrency(customer.securityDeposit)}
+                          </p>
                         </div>
-                        <p className="text-xs text-[var(--muted)]">
-                          Lots: {customer.lotNumbers.join(", ") || "Unassigned"}
-                          {" · "}
-                          Added {customer.createdAt || customer.leaseStart || "—"}
-                        </p>
-                      </CardBody>
-                    </Card>
-                  </Link>
+                      </div>
+                      <p className="text-xs text-[var(--muted)]">
+                        Lots: {customer.lotNumbers.join(", ") || "Unassigned"}
+                        {" · "}
+                        Added {customer.createdAt || customer.leaseStart || "—"}
+                      </p>
+                    </CardBody>
+                  </Card>
                 </StaggerItem>
               );
             })}
@@ -443,8 +446,7 @@ export default function CustomersPage() {
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[var(--surface-muted)] text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Customer</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-semibold">{text.admin.customersColEmail}</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-semibold">{text.admin.customersColPhone}</th>
+                  <th className="whitespace-nowrap px-3 py-2 font-semibold">{text.admin.customersColContact}</th>
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Yard / lots</th>
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Added</th>
                   <th className="whitespace-nowrap px-3 py-2 font-semibold">Balance</th>
@@ -468,11 +470,11 @@ export default function CustomersPage() {
                           href={`/customers/${customer.id}`}
                         />
                       </td>
-                      <td className="max-w-[12rem] px-3 py-2 align-middle">
-                        <CustomerEmailCell email={customer.email} />
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2 align-middle">
-                        <CustomerPhoneCell phone={customer.phone} />
+                      <td className="max-w-[16rem] px-3 py-2 align-middle">
+                        <div className="grid gap-0.5">
+                          <CustomerEmailCell email={customer.email} />
+                          <CustomerPhoneCell phone={customer.phone} />
+                        </div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 align-middle">
                         <YardCell propertyId={customer.propertyId} yards={properties} />

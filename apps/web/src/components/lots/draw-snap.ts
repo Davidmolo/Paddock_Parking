@@ -158,9 +158,8 @@ export function markParts(mark: {
   const length = mark.length;
   const width = mark.width;
   const arm = Math.min(18, Math.min(length, width) * 0.5);
-  const alongX = mark.facing === "e" || mark.facing === "w" || mark.shape === "gate_e" || mark.shape === "gate_w";
-  if ((mark.category === "gates" || mark.shape === "gate" || mark.shape.startsWith("gate_")) && alongX === (length >= width)) {
-    return [{ dx: length / 2 - width / 2, dy: width / 2 - length / 2, length: width, width: length }];
+  if (mark.category === "gates" || mark.shape === "gate" || mark.shape.startsWith("gate_")) {
+    return [{ dx: 0, dy: 0, length, width }];
   }
   if (mark.shape === "road_ne") {
     return [
