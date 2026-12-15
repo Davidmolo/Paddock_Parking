@@ -36,6 +36,7 @@ export const DRAW_SHAPE_LABELS: Record<YardMarkShape, string> = {
   "3": "3 ac",
   "4": "4 ac",
   "5": "5 ac",
+  custom: "Custom size",
   entrance: "Area",
   water: "Water on site",
 };

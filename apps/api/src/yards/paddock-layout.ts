@@ -229,12 +229,13 @@ export function ensurePaddockLayouts(state: { yards: StoredYard[]; lots: Lot[]; 
     const archived = new Map(
       (kept.spaces ?? []).filter((space) => space.archived).map((space) => [space.id, space]),
     );
+    const planSpaces = plan.spaces ?? [];
     const spaces = [
-      ...plan.spaces.map((space) =>
+      ...planSpaces.map((space) =>
         archived.has(space.id) ? { ...space, archived: true } : space,
       ),
       ...(kept.spaces ?? []).filter(
-        (space) => space.archived && !plan.spaces.some((row) => row.id === space.id),
+        (space) => space.archived && !planSpaces.some((row) => row.id === space.id),
       ),
     ];
     state.yards[at] = {
