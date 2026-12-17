@@ -3,7 +3,9 @@ set -euo pipefail
 
 ROOT=/var/www/paddock-pms
 if [[ -f "$ROOT/deploy/apply-edge-config-on-server.sh" ]]; then
-  bash "$ROOT/deploy/apply-edge-config-on-server.sh" "$ROOT" || echo "[paddock-pms-web] edge config sync skipped (check sudo/nginx)"
+  set +e
+  bash "$ROOT/deploy/apply-edge-config-on-server.sh" "$ROOT"
+  set -e
 fi
 
 cd "$ROOT/apps/web"
