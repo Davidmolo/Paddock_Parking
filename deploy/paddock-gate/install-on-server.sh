@@ -7,6 +7,7 @@ DEST=/var/www/paddock-gate
 
 sudo mkdir -p "$DEST"
 sudo cp "$SRC/server.mjs" "$DEST/"
+sudo cp "$SRC/index.html" "$DEST/"
 sudo chown -R ubuntu:ubuntu "$DEST"
 
 if [[ ! -f "$DEST/.env" ]]; then
