@@ -17,6 +17,21 @@ if ! command -v pnpm >/dev/null 2>&1; then
   npm install -g pnpm@9
 fi
 
+if [[ -f "${APP_ROOT}/deploy/paddock-gate/index.html" ]]; then
+  echo "[paddock-pms] sync site access gate page"
+  sudo mkdir -p /var/www/paddock-gate
+  sudo cp "${APP_ROOT}/deploy/paddock-gate/index.html" /var/www/paddock-gate/index.html
+fi
+
+NGINX_SITE=/etc/nginx/sites-available/paddock-pms
+if [[ -f "${APP_ROOT}/deploy/nginx.paddock-pms.conf" ]] && [[ -f "${NGINX_SITE}" ]]; then
+  if ! grep -q 'next=\$request_uri' "${NGINX_SITE}"; then
+    echo "[paddock-pms] update nginx gate return URL"
+    sudo cp "${APP_ROOT}/deploy/nginx.paddock-pms.conf" "${NGINX_SITE}"
+    sudo nginx -t && sudo systemctl reload nginx
+  fi
+fi
+
 echo "[paddock-pms] install + build"
 cd "${APP_ROOT}"
 pnpm install --frozen-lockfile
