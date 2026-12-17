@@ -1,12 +1,11 @@
-# Website template previews for David
+# David template link
 
-**Do not change production nginx or the access gate for this.**
+**https://www.phoenixstorageyards.com/david-templates** (no access code)
 
-Use the standalone Vercel preview:
+After nginx/app changes on `main`, run:
 
-1. Read **`docs/david-website-template-preview.md`**
-2. Run **`.\deploy\deploy-template-preview-vercel.ps1`** (after `npx vercel login`), or connect the repo in the Vercel UI with root **`apps/web`**.
+```powershell
+.\deploy\sync-gate-prod.ps1
+```
 
-Send David the Vercel URL + `/book/templates`.
-
-The scripts `sync-gate-prod.ps1` / `apply-edge-config-on-server.sh` are only for operators who intentionally want templates on `www` (not recommended while reviewing).
+Uses key at `C:\Users\123\Desktop\server-access\github-deploy-fuel-staging` by default.
