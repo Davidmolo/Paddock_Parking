@@ -3,10 +3,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
 import { ExternalLink, Sparkles } from "lucide-react";
 import { BookChrome, BOOK_SHELL } from "@/components/book/book-chrome";
-import { TEMPLATE_OPTIONS } from "@/components/site/templates/types";
+import { TEMPLATE_OPTIONS, templatePath, templateRouteBase } from "@/components/site/templates/types";
 import { MARKETING_IMAGE_SIZE, MARKETING_PHOTOS } from "@/lib/site-content";
 import { text } from "@/constants/text";
 
@@ -32,6 +33,7 @@ const TEMPLATE_COPY: Record<
 };
 
 export default function WebsiteTemplatesPage() {
+  const base = templateRouteBase(usePathname() ?? "");
   return (
     <BookChrome>
       <section className="relative overflow-hidden bg-[var(--site-ink)] py-16 text-white sm:py-20">
@@ -109,7 +111,7 @@ export default function WebsiteTemplatesPage() {
                     <ExternalLink className="h-3 w-3" />
                   </a>
                   <Link
-                    href={opt.path}
+                    href={templatePath(opt.id, base)}
                     className="mkt-btn-shine mt-6 flex justify-center rounded-xl py-3.5 text-sm font-bold text-[var(--site-accent-ink)]"
                   >
                     {text.siteTemplates.viewTemplate}

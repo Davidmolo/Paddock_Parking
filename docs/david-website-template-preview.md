@@ -1,39 +1,16 @@
-# David — website templates (standalone preview)
+# David — website templates (simple link)
 
-Use this **instead of** `www.phoenixstorageyards.com` so you do **not** need the site access code and production gate/nginx stay unchanged.
+**Share this URL (no access code):**
 
-## One-time: deploy preview (Vercel)
+https://www.phoenixstorageyards.com/david-templates
 
-1. Sign in at [vercel.com](https://vercel.com) (GitHub login is fine).
-2. **Add New Project** → import repo `Davidmolo/Paddock_Parking`.
-3. **Root Directory:** `apps/web` (Edit → set to `apps/web`).
-4. **Environment variables:** leave empty (templates do not need the API).
-5. Deploy. Wait for build to finish.
+Use **A / B / C** in the **top-right** on each preview.
 
-## Links to send David
+Production gate, `/book`, and staff flows are **unchanged**.
 
-Replace `YOUR_PREVIEW_HOST` with the Vercel URL (e.g. `yardpilot-web-abc123.vercel.app`):
+## When David is done
 
-| | URL |
-| --- | --- |
-| **Picker** | `https://YOUR_PREVIEW_HOST/book/templates` |
-| **A · Fleet Trust** | `https://YOUR_PREVIEW_HOST/book/templates/fleet-trust` |
-| **B · Secure Yard** | `https://YOUR_PREVIEW_HOST/book/templates/secure-yard` |
-| **C · Industrial Premium** | `https://YOUR_PREVIEW_HOST/book/templates/industrial-premium` |
-
-Short link (redirects to picker): `https://YOUR_PREVIEW_HOST/david-preview`
-
-Use **A / B / C** in the **top-right** on each page.
-
-## Updates
-
-Push to `main` → Vercel redeploys automatically if the project is connected. Or run from repo root:
-
-```powershell
-cd apps\web
-npx vercel --prod
-```
-
-## Production site
-
-The live customer site and access code on `www.phoenixstorageyards.com` are **not** used for this review. After David picks a direction, rebuild `/book` on production and remove `/book/templates` per `.cursor/rules/website-template-preview-temp.mdc`.
+1. Delete `apps/web/src/app/david-templates/` (and optional `david-preview/`).
+2. Remove the `location ^~ /david-templates` block from `deploy/nginx.paddock-pms.conf`.
+3. Run `.\deploy\sync-gate-prod.ps1` (or `apply-edge-config-on-server.sh` on EC2).
+4. Remove `/book/templates` per `.cursor/rules/website-template-preview-temp.mdc` after `/book` is rebuilt.

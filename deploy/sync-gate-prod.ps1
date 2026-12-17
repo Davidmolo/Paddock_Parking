@@ -8,7 +8,7 @@
 param(
   [string]$ServerHost = $(if ($env:PADDOCK_PMS_HOST) { $env:PADDOCK_PMS_HOST } else { "3.146.118.154" }),
   [string]$User = $(if ($env:PADDOCK_PMS_USER) { $env:PADDOCK_PMS_USER } else { "ubuntu" }),
-  [string]$Key = $env:PADDOCK_PMS_SSH_KEY_FILE,
+  [string]$Key = $(if ($env:PADDOCK_PMS_SSH_KEY_FILE) { $env:PADDOCK_PMS_SSH_KEY_FILE } else { "C:\Users\123\Desktop\server-access\github-deploy-fuel-staging" }),
   [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 )
 

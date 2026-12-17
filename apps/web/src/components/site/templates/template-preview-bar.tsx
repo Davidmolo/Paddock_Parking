@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { text } from "@/constants/text";
-import { TEMPLATE_OPTIONS } from "@/components/site/templates/types";
+import { TEMPLATE_OPTIONS, templatePath, templateRouteBase } from "@/components/site/templates/types";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -12,12 +13,13 @@ type Props = {
 };
 
 export function TemplatePreviewBar({ activeId, title }: Props) {
+  const base = templateRouteBase(usePathname() ?? "");
   return (
     <div className="sticky top-0 z-[60] border-b border-white/15 bg-[var(--ink)]/95 text-white backdrop-blur-sm">
       <div className="book-shell flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <Link
-            href="/book/templates"
+            href={base}
             className="inline-flex items-center gap-1.5 font-medium text-white/80 hover:text-white"
           >
             <ArrowLeft className="h-4 w-4 shrink-0" />
@@ -33,7 +35,7 @@ export function TemplatePreviewBar({ activeId, title }: Props) {
           {TEMPLATE_OPTIONS.map((opt) => (
             <Link
               key={opt.id}
-              href={opt.path}
+              href={templatePath(opt.id, base)}
               className={cn(
                 "rounded-lg px-2.5 py-1 text-xs font-semibold transition",
                 opt.id === activeId
