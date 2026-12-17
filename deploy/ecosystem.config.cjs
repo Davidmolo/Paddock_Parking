@@ -27,9 +27,9 @@ module.exports = {
     },
     {
       name: "paddock-pms-web",
-      cwd: "/var/www/paddock-pms/apps/web",
-      script: "node_modules/next/dist/bin/next",
-      args: "start -p 3040 -H 127.0.0.1",
+      cwd: "/var/www/paddock-pms",
+      script: "deploy/paddock-pms-web-start.sh",
+      interpreter: "bash",
       instances: 1,
       exec_mode: "fork",
       env: {
