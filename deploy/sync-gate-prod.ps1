@@ -26,20 +26,7 @@ if (-not (Test-Path $gateHtml)) {
   exit 1
 }
 
-$remote = @"
-set -euo pipefail
-APP=/var/www/paddock-pms
-sudo mkdir -p /var/www/paddock-gate
-sudo cp `"`$APP/deploy/paddock-gate/index.html`" /var/www/paddock-gate/index.html
-NGINX_SITE=/etc/nginx/sites-available/paddock-pms
-if [[ -f `"`$APP/deploy/nginx.paddock-pms.conf`" ]]; then
-  sudo cp `"`$APP/deploy/nginx.paddock-pms.conf`" `"`$NGINX_SITE`"
-  sudo nginx -t
-  sudo systemctl reload nginx
-fi
-echo gate-sync-ok
-"@
+$remote = "bash /var/www/paddock-pms/deploy/apply-edge-config-on-server.sh /var/www/paddock-pms"
 
-scp @sshArgs $gateHtml "${User}@${ServerHost}:/tmp/paddock-gate-index.html"
 ssh @sshArgs "${User}@${ServerHost}" $remote
 Write-Host "Gate page and nginx updated on $ServerHost"

@@ -8,8 +8,8 @@
 
 After the latest `main` deploy:
 
-1. Open [https://www.phoenixstorageyards.com/book/templates](https://www.phoenixstorageyards.com/book/templates) — you will be prompted for the **site access code** once (same as today). After Continue, you should land back on the template picker.
-2. Or start at [https://www.phoenixstorageyards.com/paddock-gate](https://www.phoenixstorageyards.com/paddock-gate), enter the code, then open the picker link above.
+1. Open the **picker** (no access code on this path while previews are live): [https://www.phoenixstorageyards.com/book/templates](https://www.phoenixstorageyards.com/book/templates)
+2. The rest of `/book` may still ask for the site access code.
 3. Use the **A / B / C** chips at the top to switch full-page previews.
 
 | Option | Preview URL | Inspired by |
