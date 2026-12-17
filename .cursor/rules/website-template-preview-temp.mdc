@@ -1,18 +1,15 @@
 ---
-description: Temporary /book/templates previews for David — remove after website direction is approved.
-globs: apps/web/src/app/book/templates/**,apps/web/src/app/david-templates/**,apps/web/src/components/site/templates/**,docs/phoenix-website-template-brief-for-david.md
+description: Temporary /david-templates previews for David — remove after website direction is approved.
+globs: apps/web/src/app/david-templates/**,apps/web/src/components/site/templates/**,deploy/nginx-david-templates-snippet.conf
 ---
 
 # Temporary website template previews
 
-`/book/templates` and `/book/templates/{fleet-trust|secure-yard|industrial-premium}` are **design-preview only**, not permanent public routes.
+`/david-templates` and `/david-templates/{fleet-trust|secure-yard|industrial-premium}` are **design-preview only**.
 
-After David picks a direction and `/book` is rebuilt to match:
+After David picks a direction and `/book` is rebuilt:
 
-1. Delete `apps/web/src/app/david-templates/` and the nginx `location ^~ /david-templates` block (re-apply edge config).
-2. Delete `apps/web/src/app/book/templates/` (picker + `[id]` routes).
-3. Remove unused template components under `apps/web/src/components/site/templates/` if nothing else imports them.
-4. Trim `siteTemplates` copy in `apps/web/src/constants/text.ts` if only used by previews.
-5. Update or archive `docs/phoenix-website-template-preview.md` and the brief for David.
-
-Do not leave `/book/templates` on production once the real site ships.
+1. Delete `apps/web/src/app/david-templates/`.
+2. Delete `deploy/nginx-david-templates-snippet.conf`, remove the `include` line from `/etc/nginx/sites-enabled/paddock-phoenix`, run `sync-gate-prod.ps1` or reload nginx.
+3. Remove template components under `apps/web/src/components/site/templates/` if unused.
+4. Trim `siteTemplates` in `apps/web/src/constants/text.ts` if only used here.

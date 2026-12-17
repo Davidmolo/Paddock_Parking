@@ -12,11 +12,11 @@ Details: **[david-website-template-preview.md](./david-website-template-preview.
 
 | Option | Path | Inspired by |
 |--------|------|-------------|
-| **A · Fleet Trust** | `/book/templates/fleet-trust` | [goxxii.com](http://goxxii.com/) |
-| **B · Secure Yard** | `/book/templates/secure-yard` | [paddockparking.com](http://paddockparking.com/) |
-| **C · Industrial Premium** | `/book/templates/industrial-premium` | [cttruckshop.com](https://cttruckshop.com/) |
+| **A · Fleet Trust** | `/david-templates/fleet-trust` | [goxxii.com](http://goxxii.com/) |
+| **B · Secure Yard** | `/david-templates/secure-yard` | [paddockparking.com](http://paddockparking.com/) |
+| **C · Industrial Premium** | `/david-templates/industrial-premium` | [cttruckshop.com](https://cttruckshop.com/) |
 
-**Internal:** Remove `/book/templates` after David picks and `/book` is rebuilt.
+**Internal:** Remove `/david-templates` after David picks and `/book` is rebuilt.
 
 ## How to review locally
 

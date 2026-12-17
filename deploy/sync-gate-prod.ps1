@@ -1,30 +1,14 @@
-# Copy paddock-gate index + nginx return URL to production (one-time or after gate changes).
-# Usage:
-#   $env:PADDOCK_PMS_HOST = "3.146.118.154"
-#   $env:PADDOCK_PMS_USER = "ubuntu"
-#   $env:PADDOCK_PMS_SSH_KEY_FILE = "C:\path\to\deploy-key.pem"
-#   .\deploy\sync-gate-prod.ps1
+# Sync David templates nginx snippet on live paddock-phoenix vhost.
+# Usage: .\deploy\sync-gate-prod.ps1
 
 param(
   [string]$ServerHost = $(if ($env:PADDOCK_PMS_HOST) { $env:PADDOCK_PMS_HOST } else { "3.146.118.154" }),
   [string]$User = $(if ($env:PADDOCK_PMS_USER) { $env:PADDOCK_PMS_USER } else { "ubuntu" }),
-  [string]$Key = $(if ($env:PADDOCK_PMS_SSH_KEY_FILE) { $env:PADDOCK_PMS_SSH_KEY_FILE } else { "C:\Users\123\Desktop\server-access\github-deploy-fuel-staging" }),
-  [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+  [string]$Key = $(if ($env:PADDOCK_PMS_SSH_KEY_FILE) { $env:PADDOCK_PMS_SSH_KEY_FILE } else { "C:\Users\123\Desktop\server-access\github-deploy-fuel-staging" })
 )
-
-if (-not $ServerHost -or -not $User) {
-  Write-Error "Set PADDOCK_PMS_HOST and PADDOCK_PMS_USER."
-  exit 1
-}
 
 $sshArgs = @("-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=30")
 if ($Key) { $sshArgs = @("-i", $Key) + $sshArgs }
 
-$gateHtml = Join-Path $RepoRoot "deploy\paddock-gate\index.html"
-if (-not (Test-Path $gateHtml)) {
-  Write-Error "Missing $gateHtml"
-  exit 1
-}
-
-ssh @sshArgs "${User}@${ServerHost}" "bash /var/www/paddock-pms/deploy/reload-paddock-pm2.sh /var/www/paddock-pms && bash /var/www/paddock-pms/deploy/apply-edge-config-on-server.sh /var/www/paddock-pms"
-Write-Host "Gate page and nginx updated on $ServerHost"
+ssh @sshArgs "${User}@${ServerHost}" "sed -i 's/\r$//' /var/www/paddock-pms/deploy/apply-edge-config-on-server.sh 2>/dev/null; bash /var/www/paddock-pms/deploy/apply-edge-config-on-server.sh /var/www/paddock-pms"
+Write-Host "David templates nginx synced on $ServerHost"

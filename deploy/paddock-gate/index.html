@@ -23,16 +23,6 @@
     <div class="err" id="err"></div>
   </form>
   <script>
-    function safeNext(raw) {
-      if (!raw || typeof raw !== "string") return "/book";
-      if (!raw.startsWith("/") || raw.startsWith("//")) return "/book";
-      if (raw.startsWith("/paddock-gate")) return "/book";
-      return raw;
-    }
-
-    var params = new URLSearchParams(location.search);
-    var next = safeNext(params.get("next"));
-
     document.getElementById("f").addEventListener("submit", async function (e) {
       e.preventDefault();
       var err = document.getElementById("err");
@@ -43,7 +33,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password: password })
       });
-      if (res.ok) location.href = next;
+      if (res.ok) location.href = "/book";
       else err.textContent = "That code was not accepted.";
     });
   </script>

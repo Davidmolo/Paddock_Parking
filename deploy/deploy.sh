@@ -17,11 +17,6 @@ if ! command -v pnpm >/dev/null 2>&1; then
   npm install -g pnpm@9
 fi
 
-if [[ -f "${APP_ROOT}/deploy/apply-edge-config-on-server.sh" ]]; then
-  echo "[paddock-pms] sync nginx + site access gate page"
-  bash "${APP_ROOT}/deploy/apply-edge-config-on-server.sh" "${APP_ROOT}"
-fi
-
 echo "[paddock-pms] install + build"
 cd "${APP_ROOT}"
 pnpm install --frozen-lockfile
