@@ -193,11 +193,18 @@ export type Lot = {
 };
 
 export type GlobalSearchHit = {
-  kind: "customer" | "invoice" | "booking" | "collection";
+  kind:
+    | "customer"
+    | "invoice"
+    | "booking"
+    | "collection"
+    | "property"
+    | "lot";
   id: string;
   label: string;
   detail: string;
   path: string;
+  propertyId?: string;
 };
 
 export type CustomerDataStats = {

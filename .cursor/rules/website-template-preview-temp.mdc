@@ -1,0 +1,17 @@
+---
+description: Temporary /book/templates previews for David — remove after website direction is approved.
+globs: apps/web/src/app/book/templates/**,apps/web/src/components/site/templates/**,docs/phoenix-website-template-brief-for-david.md
+---
+
+# Temporary website template previews
+
+`/book/templates` and `/book/templates/{fleet-trust|secure-yard|industrial-premium}` are **design-preview only**, not permanent public routes.
+
+After David picks a direction and `/book` is rebuilt to match:
+
+1. Delete `apps/web/src/app/book/templates/` (picker + `[id]` routes).
+2. Remove unused template components under `apps/web/src/components/site/templates/` if nothing else imports them.
+3. Trim `siteTemplates` copy in `apps/web/src/constants/text.ts` if only used by previews.
+4. Update or archive `docs/phoenix-website-template-brief-for-david.md`.
+
+Do not leave `/book/templates` on production once the real site ships.

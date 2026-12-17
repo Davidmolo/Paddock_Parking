@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Grid3X3, Map, Trash2, X } from "lucide-react";
 import {
@@ -108,6 +109,9 @@ function lotVisible(lot: Lot, filter: LotStatus | "all", acreFilter: string) {
 
 export default function LotsPage() {
   const { propertyId, properties, refreshProperties } = useApp();
+  const searchParams = useSearchParams();
+  const deepLinkYard = searchParams.get("yard");
+  const deepLinkLot = searchParams.get("lot");
   const queryClient = useQueryClient();
   const [view, setView] = useState<"map" | "grid">("map");
   const [filter, setFilter] = useState<LotStatus | "all">("all");
@@ -401,6 +405,26 @@ export default function LotsPage() {
     setDraftAvailableOn(lot.availableOn ?? "");
     setDraftVacantSince(lot.vacantSince ?? "");
   }
+
+  useEffect(() => {
+    if (!deepLinkYard) return;
+    setMapYardId(deepLinkYard);
+    const onPlan = SITE_PLAN_OPTIONS.find((o) => o.propertyId === deepLinkYard);
+    if (onPlan && PADDOCK_EDITOR.has(deepLinkYard)) {
+      setCustomId(deepLinkYard);
+    }
+  }, [deepLinkYard]);
+
+  useEffect(() => {
+    if (!deepLinkLot || !lots.length) return;
+    const lot =
+      lots.find((l) => l.id === deepLinkLot) ||
+      lots.find((l) => l.number.toLowerCase() === deepLinkLot.toLowerCase());
+    if (!lot) return;
+    if (deepLinkYard && lot.propertyId !== deepLinkYard) return;
+    openLot(lot);
+    setView("grid");
+  }, [deepLinkLot, deepLinkYard, lots]);
 
   const save = useMutation({
     mutationFn: () => {

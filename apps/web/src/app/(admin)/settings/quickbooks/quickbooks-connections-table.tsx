@@ -1,8 +1,9 @@
 "use client";
 
 import { memo } from "react";
-import { Button } from "@/components/ui/button";
+import { Loader2, Unplug } from "lucide-react";
 import { text } from "@/constants/text";
+import { cn } from "@/lib/utils";
 import type { QuickBooksConnectionRow } from "./types";
 
 type Props = {
@@ -11,6 +12,9 @@ type Props = {
   disconnectingRealmId: string | null;
   onDisconnect: (realmId: string) => void;
 };
+
+const iconBtn =
+  "inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-40";
 
 export const QuickBooksConnectionsTable = memo(
   function QuickBooksConnectionsTable({
@@ -33,7 +37,9 @@ export const QuickBooksConnectionsTable = memo(
                 <th className="px-4 py-3">{text.admin.quickBooksColEnvironment}</th>
                 <th className="px-4 py-3">{text.admin.quickBooksColConnected}</th>
                 <th className="px-4 py-3">{text.admin.quickBooksColLastSync}</th>
-                <th className="px-4 py-3">{text.admin.quickBooksColAction}</th>
+                <th className="px-4 py-3 w-12">
+                  <span className="sr-only">{text.admin.quickBooksColAction}</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
@@ -47,33 +53,40 @@ export const QuickBooksConnectionsTable = memo(
                   </td>
                 </tr>
               ) : (
-                connections.map((row) => (
-                  <tr key={row.realmId} className="bg-[var(--surface)]">
-                    <td className="px-4 py-3 text-[var(--ink)]">
-                      {row.yardShortName ?? text.admin.quickBooksYardUnassigned}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[var(--ink)]">
-                      {row.realmId}
-                    </td>
-                    <td className="px-4 py-3">{row.environment}</td>
-                    <td className="px-4 py-3">{row.connectedAt}</td>
-                    <td className="max-w-[14rem] px-4 py-3 text-xs text-[var(--muted)]">
-                      {row.lastSyncSummary ?? row.lastSyncAt ?? "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={disconnectingRealmId === row.realmId}
-                        onClick={() => onDisconnect(row.realmId)}
-                      >
-                        {disconnectingRealmId === row.realmId
-                          ? text.admin.quickBooksDisconnecting
-                          : text.admin.quickBooksDisconnect}
-                      </Button>
-                    </td>
-                  </tr>
-                ))
+                connections.map((row) => {
+                  const busy = disconnectingRealmId === row.realmId;
+                  return (
+                    <tr key={row.realmId} className="bg-[var(--surface)]">
+                      <td className="px-4 py-3 text-[var(--ink)]">
+                        {row.yardShortName ?? text.admin.quickBooksYardUnassigned}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-[var(--ink)]">
+                        {row.realmId}
+                      </td>
+                      <td className="px-4 py-3">{row.environment}</td>
+                      <td className="px-4 py-3">{row.connectedAt}</td>
+                      <td className="max-w-[14rem] px-4 py-3 text-xs text-[var(--muted)]">
+                        {row.lastSyncSummary ?? row.lastSyncAt ?? "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <button
+                          type="button"
+                          className={cn(iconBtn)}
+                          disabled={busy}
+                          title={text.admin.quickBooksDisconnect}
+                          aria-label={text.admin.quickBooksDisconnectAria}
+                          onClick={() => onDisconnect(row.realmId)}
+                        >
+                          {busy ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Unplug className="h-4 w-4" />
+                          )}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

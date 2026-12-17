@@ -35,8 +35,8 @@ export const QuickBooksYardsTable = memo(function QuickBooksYardsTable({
               <th className="px-4 py-3">{text.admin.quickBooksColYard}</th>
               <th className="px-4 py-3">{text.admin.quickBooksCompany}</th>
               <th className="px-4 py-3">{text.admin.quickBooksColStatus}</th>
-              <th className="px-4 py-3 text-right">
-                {text.admin.quickBooksColAction}
+              <th className="w-12 px-4 py-3 text-right">
+                <span className="sr-only">{text.admin.quickBooksColAction}</span>
               </th>
             </tr>
           </thead>

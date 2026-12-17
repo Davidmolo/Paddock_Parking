@@ -2,6 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import type { Response } from 'express';
 import {
   catalogEntry,
+  catalogToPropertyRow,
+  liveCatalogEntries,
   quickBooksYardsFromLands,
 } from '../data/property-catalog.js';
 import { quickBooksIntuitAppName } from '../data/property-display.js';
@@ -56,8 +58,10 @@ export class QuickBooksService {
       .map((c) => c.lastSyncSummary)
       .filter(Boolean)
       .slice(-1)[0];
-    const catalogLands = this.store.catalogAndCustomProperties();
-    const yards = quickBooksYardsFromLands(catalogLands);
+    const liveLands = liveCatalogEntries().map((entry) =>
+      catalogToPropertyRow(entry),
+    );
+    const yards = quickBooksYardsFromLands(liveLands);
     const lands = this.landById();
     const assigned = connections.filter((c) => c.propertyId?.trim());
     const unassigned = connections.filter((c) => !c.propertyId?.trim());

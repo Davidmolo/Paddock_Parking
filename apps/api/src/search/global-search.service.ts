@@ -1,12 +1,24 @@
 import { Injectable } from '@nestjs/common';
 import { DataStoreService } from '../data/data-store.service.js';
+import {
+  propertyFullName,
+  propertyShortName,
+} from '../data/property-display.js';
 
 export type GlobalSearchHit = {
-  kind: 'customer' | 'invoice' | 'booking' | 'collection';
+  kind:
+    | 'customer'
+    | 'invoice'
+    | 'booking'
+    | 'collection'
+    | 'property'
+    | 'lot';
   id: string;
   label: string;
   detail: string;
   path: string;
+  /** Yard context — UI sets the header filter before navigation */
+  propertyId?: string;
 };
 
 const PRACTICE = new Set(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8']);
@@ -23,21 +35,56 @@ export class GlobalSearchService {
     const filterId =
       propertyId && propertyId !== 'all' ? propertyId : undefined;
     const digitNeedle = needle.replace(/\D/g, '');
+    const properties: GlobalSearchHit[] = [];
+    const lots: GlobalSearchHit[] = [];
     const customers: GlobalSearchHit[] = [];
     const invoices: GlobalSearchHit[] = [];
     const bookings: GlobalSearchHit[] = [];
     const collections: GlobalSearchHit[] = [];
 
+    for (const p of this.store.properties) {
+      if (filterId && p.id !== filterId) continue;
+      if (!propertyMatches(p, needle)) continue;
+      properties.push({
+        kind: 'property',
+        id: p.id,
+        label: propertyShortName(p.id, p.name),
+        detail: [p.fullName, p.address].filter(Boolean).join(' · ') || p.address,
+        path: `/lots?yard=${encodeURIComponent(p.id)}`,
+        propertyId: p.id,
+      });
+      if (properties.length >= MAX) break;
+    }
+
+    for (const lot of this.store.lots) {
+      if (filterId && lot.propertyId !== filterId) continue;
+      if (!lotMatches(this.store, lot, needle, digitNeedle)) continue;
+      const yard = yardLabel(this.store, lot.propertyId);
+      const tenant = lot.customerId
+        ? this.store.customers.find((c) => c.id === lot.customerId)
+        : undefined;
+      lots.push({
+        kind: 'lot',
+        id: lot.id,
+        label: `Lot #${lot.number}`,
+        detail: [yard, tenant?.name, lot.status].filter(Boolean).join(' · '),
+        path: `/lots?yard=${encodeURIComponent(lot.propertyId)}&lot=${encodeURIComponent(lot.id)}`,
+        propertyId: lot.propertyId,
+      });
+      if (lots.length >= MAX) break;
+    }
+
     for (const c of this.store.customers) {
       if (PRACTICE.has(c.id)) continue;
       if (filterId && c.propertyId !== filterId) continue;
-      if (!customerMatches(c, needle, digitNeedle)) continue;
+      if (!customerMatches(this.store, c, needle, digitNeedle)) continue;
       customers.push({
         kind: 'customer',
         id: c.id,
         label: c.name,
-        detail: [c.contactName, c.email, c.phone].filter(Boolean).join(' · '),
+        detail: customerDetail(this.store, c),
         path: `/customers/${c.id}`,
+        propertyId: c.propertyId,
       });
       if (customers.length >= MAX) break;
     }
@@ -48,12 +95,14 @@ export class GlobalSearchService {
       const name = customer?.name ?? '';
       const blob = `${inv.number} ${inv.status} ${name} ${customer?.email ?? ''}`.toLowerCase();
       if (!blob.includes(needle) && !phoneMatch(customer?.phone, digitNeedle)) continue;
+      const yard = customer ? yardLabel(this.store, customer.propertyId) : '';
       invoices.push({
         kind: 'invoice',
         id: inv.id,
         label: `Invoice ${inv.number}`,
-        detail: name || 'Unknown customer',
+        detail: [name || 'Unknown customer', yard].filter(Boolean).join(' · '),
         path: '/invoices',
+        propertyId: inv.propertyId,
       });
       if (invoices.length >= MAX) break;
     }
@@ -67,8 +116,16 @@ export class GlobalSearchService {
         kind: 'booking',
         id: b.id,
         label: b.customerName,
-        detail: [b.email, b.phone, b.status].filter(Boolean).join(' · '),
+        detail: [
+          yardLabel(this.store, b.propertyId),
+          b.email,
+          b.phone,
+          b.status,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         path: '/bookings',
+        propertyId: b.propertyId,
       });
       if (bookings.length >= MAX) break;
     }
@@ -77,19 +134,83 @@ export class GlobalSearchService {
       const customer = this.store.customers.find((c) => c.id === row.customerId);
       if (!customer || PRACTICE.has(customer.id)) continue;
       if (filterId && customer.propertyId !== filterId) continue;
-      if (!customerMatches(customer, needle, digitNeedle)) continue;
+      if (!customerMatches(this.store, customer, needle, digitNeedle)) continue;
       collections.push({
         kind: 'collection',
         id: row.id,
         label: customer.name,
-        detail: `Aging · ${row.stage}`,
+        detail: [
+          yardLabel(this.store, customer.propertyId),
+          `Aging · ${row.stage}`,
+        ].join(' · '),
         path: '/collections',
+        propertyId: customer.propertyId,
       });
       if (collections.length >= MAX) break;
     }
 
-    return [...customers, ...bookings, ...invoices, ...collections].slice(0, 24);
+    return [
+      ...properties,
+      ...lots,
+      ...customers,
+      ...bookings,
+      ...invoices,
+      ...collections,
+    ].slice(0, 36);
   }
+}
+
+function yardLabel(store: DataStoreService, propertyId: string) {
+  const p = store.properties.find((row) => row.id === propertyId);
+  return propertyShortName(propertyId, p?.name ?? propertyId);
+}
+
+function propertyMatches(
+  p: { id: string; name: string; fullName: string; address: string; city: string },
+  needle: string,
+) {
+  const blob =
+    `${p.name} ${p.fullName} ${p.address} ${p.city} ${propertyShortName(p.id)} ${propertyFullName(p.id)}`.toLowerCase();
+  return blob.includes(needle);
+}
+
+function lotMatches(
+  store: DataStoreService,
+  lot: { id: string; propertyId: string; number: string; customerId?: string },
+  needle: string,
+  digitNeedle: string,
+) {
+  const tenant = lot.customerId
+    ? store.customers.find((c) => c.id === lot.customerId)
+    : undefined;
+  const blob =
+    `${lot.number} ${tenant?.name ?? ''} ${tenant?.contactName ?? ''} ${yardLabel(store, lot.propertyId)} ${propertyFullName(lot.propertyId)}`.toLowerCase();
+  if (blob.includes(needle)) return true;
+  return phoneMatch(tenant?.phone, digitNeedle);
+}
+
+function customerDetail(
+  store: DataStoreService,
+  c: {
+    propertyId: string;
+    lotIds: string[];
+    contactName: string;
+    email: string;
+    phone: string;
+  },
+) {
+  const lots = c.lotIds
+    .map((id) => store.lots.find((lot) => lot.id === id)?.number)
+    .filter(Boolean);
+  return [
+    yardLabel(store, c.propertyId),
+    lots.length ? `Lots ${lots.join(', ')}` : null,
+    c.contactName,
+    c.email,
+    c.phone,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 function phoneMatch(phone: string | undefined, digitNeedle: string) {
@@ -98,7 +219,15 @@ function phoneMatch(phone: string | undefined, digitNeedle: string) {
 }
 
 function customerMatches(
-  c: { name: string; contactName: string; email: string; phone: string },
+  store: DataStoreService,
+  c: {
+    name: string;
+    contactName: string;
+    email: string;
+    phone: string;
+    propertyId: string;
+    lotIds: string[];
+  },
   needle: string,
   digitNeedle: string,
 ) {
@@ -109,6 +238,20 @@ function customerMatches(
     c.phone.toLowerCase().includes(needle)
   ) {
     return true;
+  }
+  if (yardLabel(store, c.propertyId).toLowerCase().includes(needle)) return true;
+  if (
+    propertyFullName(c.propertyId).toLowerCase().includes(needle) ||
+    store.properties
+      .find((p) => p.id === c.propertyId)
+      ?.address.toLowerCase()
+      .includes(needle)
+  ) {
+    return true;
+  }
+  for (const lotId of c.lotIds) {
+    const num = store.lots.find((lot) => lot.id === lotId)?.number ?? '';
+    if (num.toLowerCase().includes(needle)) return true;
   }
   return phoneMatch(c.phone, digitNeedle);
 }

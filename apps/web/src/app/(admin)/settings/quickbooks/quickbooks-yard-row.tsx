@@ -1,10 +1,10 @@
 "use client";
 
 import { memo } from "react";
-import { Link2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Link2, Loader2, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { text } from "@/constants/text";
+import { cn } from "@/lib/utils";
 import type { QuickBooksConnectionRow, QuickBooksYardCatalogRow } from "./types";
 
 type Props = {
@@ -14,6 +14,9 @@ type Props = {
   connecting: boolean;
   onConnect: (propertyId: string) => void;
 };
+
+const iconBtn =
+  "inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--muted)] transition hover:bg-[var(--surface-muted)] hover:text-[var(--accent-ink)] disabled:cursor-not-allowed disabled:opacity-40";
 
 export const QuickBooksYardRow = memo(function QuickBooksYardRow({
   row,
@@ -35,34 +38,44 @@ export const QuickBooksYardRow = memo(function QuickBooksYardRow({
         )}
       </td>
       <td className="px-4 py-3">
-        <Badge tone={linked ? "success" : "warning"}>
-          {linked
-            ? text.admin.quickBooksRowConnected
-            : text.admin.quickBooksRowPending}
-        </Badge>
+        <div className="flex flex-col gap-0.5">
+          <Badge tone={linked ? "success" : "warning"}>
+            {linked
+              ? text.admin.quickBooksRowConnected
+              : text.admin.quickBooksRowPending}
+          </Badge>
+          {linked ? (
+            <span className="text-xs text-[var(--muted)]">{linked.connectedAt}</span>
+          ) : null}
+        </div>
       </td>
       <td className="px-4 py-3 text-right">
-        <div className="flex flex-col items-end gap-1">
-          {linked ? (
-            <span className="text-xs text-[var(--muted)]">
-              {linked.connectedAt}
-            </span>
-          ) : null}
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={connecting || !ready}
-            title={!ready ? text.admin.quickBooksKeysMissingHint : undefined}
-            onClick={() => onConnect(row.propertyId)}
-          >
-            <Link2 className="mr-1.5 h-3.5 w-3.5" />
-            {connecting
-              ? text.admin.quickBooksConnectOpening
+        <button
+          type="button"
+          className={cn(iconBtn, "ml-auto")}
+          disabled={connecting || !ready}
+          title={
+            !ready
+              ? text.admin.quickBooksKeysMissingHint
               : linked
                 ? text.admin.quickBooksReconnectYard
-                : text.admin.quickBooksConnectYard}
-          </Button>
-        </div>
+                : text.admin.quickBooksConnectYard
+          }
+          aria-label={
+            linked
+              ? text.admin.quickBooksReconnectYardAria
+              : text.admin.quickBooksConnectYardAria
+          }
+          onClick={() => onConnect(row.propertyId)}
+        >
+          {connecting ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : linked ? (
+            <RefreshCw className="h-4 w-4" />
+          ) : (
+            <Link2 className="h-4 w-4" />
+          )}
+        </button>
       </td>
     </tr>
   );
