@@ -11,7 +11,7 @@ import {
 import { DataStoreService } from '../data/data-store.service.js';
 import { SaveYardDto } from './dto/save-yard.dto.js';
 import { normalizeYardNames } from '../data/property-display.js';
-import { isPaddockEditor, paintPaddockYard } from './paddock-layout.js';
+import { ensurePaddockLayouts, isPaddockEditor, paintPaddockYard } from './paddock-layout.js';
 import {
   archiveSpace,
   archiveYard,
@@ -26,6 +26,11 @@ export class YardsController {
 
   @Get()
   list(@Query('archived') archived?: string) {
+    ensurePaddockLayouts({
+      yards: this.store.yards,
+      lots: this.store.lots,
+      customers: this.store.customers,
+    });
     let yards = this.store.yards;
     if (archived === 'only') {
       yards = yards.filter((yard) => yard.archived);

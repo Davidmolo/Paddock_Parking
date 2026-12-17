@@ -230,12 +230,12 @@ export default function LotsPage() {
   const editorYardId = customYard?.id ?? (PADDOCK_EDITOR.has(mapYardId) ? mapYardId : null);
   const editing = yards.find((yard) => yard.id === editingId) ?? null;
   const people = (customers ?? []).map((item) => ({ id: item.id, name: item.name }));
-  const spaceOpen = Boolean(customYard && spacing);
+  const spaceOpen = Boolean(mapYard && spacing);
   const spaceOn = usePresence(spaceOpen, 180);
-  const openSpace = customYard?.spaces?.find((item) => item.id === spaceId) ?? null;
+  const openSpace = mapYard?.spaces?.find((item) => item.id === spaceId) ?? null;
   const placeAt =
-    customYard && openSpace
-      ? spaceCenterFeet(customYard, openSpace)
+    mapYard && openSpace
+      ? spaceCenterFeet(mapYard, openSpace)
       : addAnchor;
 
   useEffect(() => {
@@ -253,12 +253,21 @@ export default function LotsPage() {
     if (!spaceOn.mounted) setSpaceId(null);
   }, [spaceOn.mounted]);
 
+  function focusPaddock(id: string) {
+    setView("map");
+    setEditingId(null);
+    setCustomId(id);
+    void queryClient.invalidateQueries({ queryKey: queryKeys.yards() });
+  }
+
   function yardActions(inRedraw = false) {
     const paddockId =
       !customId && !adding && !editing && PADDOCK_EDITOR.has(activePlan.propertyId)
         ? activePlan.propertyId
         : null;
-    if ((!mapYard && !paddockId) || adding || editing) return null;
+    const editorYard =
+      mapYard ?? (paddockId && yards.find((yard) => yard.id === paddockId)) ?? null;
+    if ((!editorYard && !paddockId) || adding || editing) return null;
     const toggleRedraw = () => {
       setSpaceId(null);
       if (inRedraw) {
@@ -271,10 +280,7 @@ export default function LotsPage() {
         return;
       }
       if (paddockId) {
-        if (!yards.some((yard) => yard.id === paddockId)) return;
-        setView("map");
-        setEditingId(null);
-        setCustomId(paddockId);
+        focusPaddock(paddockId);
         setSpacing(false);
         setRedraw(true);
         return;
@@ -286,10 +292,7 @@ export default function LotsPage() {
       setSpaceId(null);
       setAddAnchor(null);
       if (paddockId) {
-        if (!yards.some((yard) => yard.id === paddockId)) return;
-        setView("map");
-        setEditingId(null);
-        setCustomId(paddockId);
+        focusPaddock(paddockId);
         setRedraw(false);
         setSpacing(true);
         return;
@@ -568,13 +571,10 @@ export default function LotsPage() {
                   type="button"
                   className="inline-flex items-center rounded-lg px-3 py-1.5 text-[13px] font-medium text-[var(--muted)] hover:text-[var(--ink)]"
                   onClick={() => {
-                    const id = activePlan.propertyId;
-                    if (!yards.some((yard) => yard.id === id)) return;
-                    setView("map");
+                    focusPaddock(activePlan.propertyId);
                     setSpacing(false);
                     setRedraw(false);
                     setEditingId(null);
-                    setCustomId(id);
                   }}
                 >
                   {text.blankYard.edit}
@@ -668,11 +668,11 @@ export default function LotsPage() {
                       setRedraw(false);
                       setMapYardId(opt.propertyId);
                       setCustomId(
-                        PADDOCK_EDITOR.has(opt.propertyId) &&
-                          yards.some((row) => row.id === opt.propertyId)
-                          ? opt.propertyId
-                          : null,
+                        PADDOCK_EDITOR.has(opt.propertyId) ? opt.propertyId : null,
                       );
+                      if (PADDOCK_EDITOR.has(opt.propertyId)) {
+                        void queryClient.invalidateQueries({ queryKey: queryKeys.yards() });
+                      }
                     }}
                     className={cn(
                       "h-9 rounded-xl border px-3 text-xs font-semibold transition",
@@ -913,7 +913,7 @@ export default function LotsPage() {
         </>
       ) : null}
 
-      {spaceOn.mounted && customYard ? (
+      {spaceOn.mounted && mapYard ? (
         <div
           className={cn(
             "fixed inset-0 z-50 flex justify-end bg-black/30",
@@ -958,7 +958,7 @@ export default function LotsPage() {
               </Button>
             </div>
             <AddSpaces
-              yard={customYard}
+              yard={mapYard}
               space={openSpace}
               placeAt={placeAt}
               customers={people}
