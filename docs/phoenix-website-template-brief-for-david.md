@@ -4,14 +4,11 @@
 **Brand:** Navy `#0b1846` + orange `#f39a2c`, white/gray backgrounds, aerial photography only (high resolution).  
 **Scope:** Elwood 925 only on the public marketing site (no Paddock branding).
 
-## How to review (standalone — share this with David)
+## How to review (share this with David)
 
-Production `www` uses a **private access code** — do not use it for design review.
+**https://www.phoenixstorageyards.com/david-templates** — no access code. **A / B / C** top-right.
 
-Deploy the **Vercel preview** (does not touch EC2, gate, or nginx): **[david-website-template-preview.md](./david-website-template-preview.md)**.
-
-- Picker: `https://<vercel-host>/book/templates` or `/david-preview`
-- **A / B / C** in the **top-right** on each page
+Details: **[david-website-template-preview.md](./david-website-template-preview.md)**.
 
 | Option | Path | Inspired by |
 |--------|------|-------------|

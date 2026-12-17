@@ -23,7 +23,7 @@ if [[ -f "$PHOENIX_SITE" ]] && ! sudo grep -q "$SNIPPET_NAME" "$PHOENIX_SITE"; t
   sudo cp "$PHOENIX_SITE" "${PHOENIX_SITE}.bak.$(date +%Y%m%d%H%M%S)"
   sudo awk '
     /location @to_pms \{/ { block=1 }
-    block && /^\    \}$/ && !done {
+    block && /^[[:space:]]*\}[[:space:]]*$/ && !done {
       print $0
       print ""
       print "    include /etc/nginx/snippets/'"$SNIPPET_NAME"';"
