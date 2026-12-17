@@ -26,7 +26,7 @@ module.exports = {
       merge_logs: true,
     },
     {
-      name: "paddock-pms-web",
+      name: "paddock-pms-www",
       cwd: "/var/www/paddock-pms/apps/web",
       script: "node_modules/next/dist/bin/next",
       args: "start -p 3040 -H 127.0.0.1",

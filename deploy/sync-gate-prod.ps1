@@ -26,7 +26,12 @@ if (-not (Test-Path $gateHtml)) {
   exit 1
 }
 
-$remote = "bash /var/www/paddock-pms/deploy/apply-edge-config-on-server.sh /var/www/paddock-pms"
+$remote = @"
+set -euo pipefail
+APP=/var/www/paddock-pms
+bash `"`$APP/deploy/reload-paddock-pm2.sh`" `"`$APP`"
+bash `"`$APP/deploy/apply-edge-config-on-server.sh`" `"`$APP`"
+"@
 
 ssh @sshArgs "${User}@${ServerHost}" $remote
 Write-Host "Gate page and nginx updated on $ServerHost"
