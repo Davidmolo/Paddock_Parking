@@ -1,20 +1,12 @@
-# Make `/book/templates` work on www (one-time)
+# Website template previews for David
 
-The template app is deployed with the normal GitHub Action. **Nginx on EC2 must be updated once** so `/book/templates` is public (no access-code redirect).
+**Do not change production nginx or the access gate for this.**
 
-From a machine with the deploy PEM:
+Use the standalone Vercel preview:
 
-```powershell
-$env:PADDOCK_PMS_SSH_KEY_FILE = "C:\path\to\deploy-key.pem"
-.\deploy\sync-gate-prod.ps1
-```
+1. Read **`docs/david-website-template-preview.md`**
+2. Run **`.\deploy\deploy-template-preview-vercel.ps1`** (after `npx vercel login`), or connect the repo in the Vercel UI with root **`apps/web`**.
 
-Or on the server:
+Send David the Vercel URL + `/book/templates`.
 
-```bash
-bash /var/www/paddock-pms/deploy/apply-edge-config-on-server.sh
-```
-
-Then open: https://www.phoenixstorageyards.com/book/templates
-
-**Optional:** add the `apply-edge-config-on-server.sh` call to `.github/workflows/deploy.yml` after `pnpm install` (requires GitHub token with `workflow` scope to push workflow edits).
+The scripts `sync-gate-prod.ps1` / `apply-edge-config-on-server.sh` are only for operators who intentionally want templates on `www` (not recommended while reviewing).

@@ -4,23 +4,22 @@
 **Brand:** Navy `#0b1846` + orange `#f39a2c`, white/gray backgrounds, aerial photography only (high resolution).  
 **Scope:** Elwood 925 only on the public marketing site (no Paddock branding).
 
-## How to review (production — temporary)
+## How to review (standalone — share this with David)
 
-After the latest `main` deploy:
+Production `www` uses a **private access code** — do not use it for design review.
 
-1. Open the **picker** (no access code on this path while previews are live): [https://www.phoenixstorageyards.com/book/templates](https://www.phoenixstorageyards.com/book/templates)
-2. The rest of `/book` may still ask for the site access code.
-3. Use the **A / B / C** chips at the top to switch full-page previews.
+Deploy the **Vercel preview** (does not touch EC2, gate, or nginx): **[david-website-template-preview.md](./david-website-template-preview.md)**.
 
-| Option | Preview URL | Inspired by |
-|--------|-------------|-------------|
-| **A · Fleet Trust** | [/book/templates/fleet-trust](https://www.phoenixstorageyards.com/book/templates/fleet-trust) | [goxxii.com](http://goxxii.com/) — bold hero, trust marquee, fleet energy |
-| **B · Secure Yard** | [/book/templates/secure-yard](https://www.phoenixstorageyards.com/book/templates/secure-yard) | [paddockparking.com](http://paddockparking.com/) — stats, social proof, conversion |
-| **C · Industrial Premium** | [/book/templates/industrial-premium](https://www.phoenixstorageyards.com/book/templates/industrial-premium) | [cttruckshop.com](https://cttruckshop.com/) — service grid, credibility, location |
+- Picker: `https://<vercel-host>/book/templates` or `/david-preview`
+- **A / B / C** in the **top-right** on each page
 
-**Current live marketing draft:** [https://www.phoenixstorageyards.com/book](https://www.phoenixstorageyards.com/book)
+| Option | Path | Inspired by |
+|--------|------|-------------|
+| **A · Fleet Trust** | `/book/templates/fleet-trust` | [goxxii.com](http://goxxii.com/) |
+| **B · Secure Yard** | `/book/templates/secure-yard` | [paddockparking.com](http://paddockparking.com/) |
+| **C · Industrial Premium** | `/book/templates/industrial-premium` | [cttruckshop.com](https://cttruckshop.com/) |
 
-**Internal:** `/book/templates` is preview-only. Remove those routes after David’s decision and `/book` is updated.
+**Internal:** Remove `/book/templates` after David picks and `/book` is rebuilt.
 
 ## How to review locally
 

@@ -10,9 +10,8 @@ globs: apps/web/src/app/book/templates/**,apps/web/src/components/site/templates
 After David picks a direction and `/book` is rebuilt to match:
 
 1. Delete `apps/web/src/app/book/templates/` (picker + `[id]` routes).
-2. Remove the public nginx `location ^~ /book/templates` block in `deploy/nginx.paddock-pms.conf` and re-apply edge config on the server.
-3. Remove unused template components under `apps/web/src/components/site/templates/` if nothing else imports them.
-4. Trim `siteTemplates` copy in `apps/web/src/constants/text.ts` if only used by previews.
-5. Update or archive `docs/phoenix-website-template-brief-for-david.md`.
+2. Remove unused template components under `apps/web/src/components/site/templates/` if nothing else imports them.
+3. Trim `siteTemplates` copy in `apps/web/src/constants/text.ts` if only used by previews.
+4. Update or archive `docs/phoenix-website-template-preview.md` and the brief for David.
 
 Do not leave `/book/templates` on production once the real site ships.
