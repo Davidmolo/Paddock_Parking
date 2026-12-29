@@ -528,6 +528,10 @@ export const text = {
     leaseCurrent: "Term is underway. The option notice is not due yet.",
     leaseFail: "That lease could not be read. Type the landlord and the yard name.",
     sitePlan: "Site plan",
+    sitePlanLeaseSlots: (leaseAcres: number, slots: number) =>
+      slots > 0
+        ? `${leaseAcres} ac lease · ${slots} assignable slots`
+        : `${leaseAcres} ac lease`,
     name: "Yard Name",
     nameHint: "Yours to choose. Address only suggests a name when you pick a row from search—not when you type the street.",
     namePreview: "How staff will see this yard",
@@ -560,6 +564,8 @@ export const text = {
     redrawDone: "Done",
     redrawMoveHint:
       "Drag lots, roads, gates, and trees to move. Drag down to the red bar to remove. Pick a stamp to place. Tap Done when finished.",
+    redrawOutlineHint:
+      "Hover the yard edge: east/west (↔) or north/south (↕) cursors stretch one side; diagonal cursors on corners resize width and depth together. Drag outward to make room for your layout. Tap Done when finished.",
     redrawTrashHint: "Drag here to remove from the yard",
     spaceWaterLabel: "Water on site",
     spaceWaterHint: "Shows a blue W on the map for this parcel.",
@@ -617,7 +623,7 @@ export const text = {
     acrePlaceCustomHint:
       "Type length and width, tap the button above, then click or drag on the yard. Green preview means it fits.",
     parcelSqftHint:
-      "Sq ft is from the county parcel outline on your map link. Google Measure totals can differ when your polygon is not the same shape.",
+      "Shape from Google. Acres from the lease when you have it. We always add margin (map uplift and/or lease-to-map gap) so the footprint is never smaller than the raw map or lease.",
     labelWords: "Words",
     labelHint: "Type a name for a portion, such as Parking lots. Click that part of the yard. Drag the words to move them. Click them again to change the words.",
     entrance: "Entrance",
@@ -662,6 +668,21 @@ export const text = {
     spaceNeed:
       "Pick an acre size, or enter both length and width in feet (greater than zero).",
     spaceFit: "That many spaces do not fit on this land.",
+    spaceManageHint:
+      "Save status, rate, tenant, and size here. Move a lot, or place one that does not fit, on Redraw layout.",
+    lotManageHint:
+      "Save status, rate, and tenant here. Move or resize this lot on Redraw layout.",
+    spaceSaving: "Saving…",
+    spaceTooBig:
+      "This size is larger than the yard. Enter a smaller size, or make room on Redraw layout.",
+    spaceOffLand:
+      "This size does not stay on the land. Enter a smaller size, or move the lot on Redraw layout.",
+    spaceOverlap:
+      "This size overlaps another lot. Enter a smaller size, or move the lots on Redraw layout.",
+    spaceNoRoom:
+      "There is no open space for this lot. Enter a smaller size, or place it on Redraw layout.",
+    spaceSaveFail: "Could not save this lot. Try again.",
+    lotSaveFail: "Could not save. Try again.",
     spacesWord: "spaces",
     measuring: "Measuring…",
     type: "Type",
@@ -679,6 +700,8 @@ export const text = {
     deleteCancel: "Cancel",
     deleteYes: "Archive yard",
     needName: "Enter a yard name.",
+    elwoodUseInventory:
+      "925 Elwood is already on Inventory as Elwood 925. Open that tab — do not add a second yard here.",
     needSize: "Enter a size greater than zero.",
     needMap: "Paste a Google Maps link or upload the measurement picture.",
     measureFail: "No lot measurement was found in that link or picture.",

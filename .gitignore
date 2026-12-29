@@ -10,6 +10,7 @@ coverage
 .turbo
 *.tsbuildinfo
 apps/api/uploads
+apps/api/scripts/_yard-*.json
 apps/api/data
 deploy-artifacts/
 *.traineddata

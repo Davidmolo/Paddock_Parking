@@ -12,6 +12,7 @@ import { blankLease, filledLease, leaseKeys, leaseNotes, type AddedYard, type Ya
 import type { DrawStamp } from "./yard-design-types";
 import { markHits, markParts, snapSpaceTopLeft } from "./draw-snap";
 import { placementForStamp, type StampPlacement } from "./inventory-draw-actions";
+import { yardShiftedForOutline } from "./yard-outline-shift";
 import { acreBox, acreFeetForLay, acreSpans } from "./yard-plan-math";
 import { YardMarkGraphic } from "./yard-mark-svgs";
 import {
@@ -23,6 +24,26 @@ import {
 } from "@/lib/property-display";
 import { AddressSearchField } from "./address-search-field";
 import { YardNameBlock } from "@/components/yard-name-block";
+import {
+  drawableAcres,
+  measuredOutlineSqft,
+  outlineMaxReach,
+  parseLeaseAcres,
+  parcelAreaScale,
+  scaledOutlineWithLeaseMargin,
+  sitePlanDisplaySqft,
+} from "@/lib/yard-acre-margin";
+import {
+  OutlineResizeHandles,
+  outlineDuringDrag,
+  outlineDuringDragSnap,
+  pictureOutlineScale,
+  pickOutlineDrag,
+  pickOutlineHoverCursor,
+  planToOutlineFeet,
+  withGrabFeet,
+  type OutlineDrag,
+} from "./outline-resize-handles";
 
 const STORE = "yp-added-yards";
 const UPFT = 1.5;
@@ -74,7 +95,7 @@ function depth(px: number, py: number) {
 }
 
 function chain(points: Pt[]) {
-  return points.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+  return points.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(" ");
 }
 
 function footprint(yard: AddedYard): Pt[] {
@@ -86,8 +107,7 @@ function footprint(yard: AddedYard): Pt[] {
     });
   }
   if (yard.kind === "picture" && yard.outline.length > 2) {
-    let max = 0;
-    for (const [x, y] of yard.outline) max = Math.max(max, Math.hypot(x, y));
+    const max = outlineMaxReach(yard.outline);
     const reach = yard.span > 0 ? yard.span : max;
     const scale = (reach * UPFT) / (max || 1);
     return yard.outline.map(([x, y]) => [CX + x * scale, CY + y * scale]);
@@ -112,17 +132,23 @@ function outset(corners: Pt[], margin: number): Pt[] {
 }
 
 function walls(corners: Pt[], from: number, to: number, fill: string) {
-  const cx = corners.reduce((s, p) => s + p[0], 0) / corners.length;
-  const cy = corners.reduce((s, p) => s + p[1], 0) / corners.length;
-  const cd = depth(cx, cy);
+  let area = 0;
+  for (let i = 0; i < corners.length; i++) {
+    const p = corners[i]!;
+    const q = corners[(i + 1) % corners.length]!;
+    area += p[0] * q[1] - q[0] * p[1];
+  }
+  const ccw = area > 0;
   const lower = corners.map((p) => iso(p[0], p[1], from));
   const upper = corners.map((p) => iso(p[0], p[1], to));
   const faces = [];
   for (let i = 0; i < corners.length; i++) {
     const j = (i + 1) % corners.length;
-    const mx = (corners[i][0] + corners[j][0]) / 2;
-    const my = (corners[i][1] + corners[j][1]) / 2;
-    if (depth(mx, my) <= cd + 0.3) continue;
+    const ex = corners[j]![0] - corners[i]![0];
+    const ey = corners[j]![1] - corners[i]![1];
+    const nx = ccw ? ey : -ey;
+    const ny = ccw ? -ex : ex;
+    if (nx * SIN + ny * COS <= 0) continue;
     faces.push(
       <path
         key={`${from}-${i}`}
@@ -205,8 +231,111 @@ export function spaceOnLand(yard: AddedYard, length: number, width: number, x: n
   });
 }
 
+/** Roads may reach the yard corner; drawing clips them to the blue edge. */
+export function roadOnLand(yard: AddedYard, length: number, width: number, x: number, y: number) {
+  const box = lotBox(yard);
+  const slack = 4;
+  if (x < -slack || y < -slack || x + length > box.wide + slack || y + width > box.tall + slack) return false;
+  const poly = footprint(yard);
+  const corners = cornersAt(box, x, y, length, width);
+  const cx = corners.reduce((sum, p) => sum + p[0], 0) / corners.length;
+  const cy = corners.reduce((sum, p) => sum + p[1], 0) / corners.length;
+  return insideLand(poly, cx, cy);
+}
+
+function outlineFeetPoints(yard: AddedYard, rim = false): Pt[] {
+  const box = lotBox(yard);
+  const lot = footprint(yard);
+  const pts = rim ? outset(lot, 3) : lot;
+  return pts.map(([x, y]) => [(x - box.left) / UPFT, (y - box.top) / UPFT]);
+}
+
+/** Yard span along a road lane, out to the visible blue edge. */
+export function roadLaneSpan(yard: AddedYard, horizontal: boolean, start: number, end: number) {
+  const box = lotBox(yard);
+  const pts = outlineFeetPoints(yard, true);
+  if (pts.length < 3) return horizontal ? { min: 0, max: box.wide } : { min: 0, max: box.tall };
+  return bandSpan(pts, start, end, horizontal ? "x" : "y") ?? (horizontal ? { min: 0, max: box.wide } : { min: 0, max: box.tall });
+}
+
+function bandSpan(pts: Pt[], a0: number, a1: number, axis: "x" | "y") {
+  const vals: number[] = [];
+  const pick = axis === "x" ? 0 : 1;
+  const other = axis === "x" ? 1 : 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!;
+    const q = pts[(i + 1) % pts.length]!;
+    if (p[other] >= a0 && p[other] <= a1) vals.push(p[pick]);
+    for (const cut of [a0, (a0 + a1) / 2, a1]) {
+      const d0 = p[other] - cut;
+      const d1 = q[other] - cut;
+      if (d0 === 0) vals.push(p[pick]);
+      else if (d0 * d1 < 0) {
+        const t = d0 / (d0 - d1);
+        vals.push(p[pick] + t * (q[pick] - p[pick]));
+      }
+    }
+  }
+  if (vals.length < 2) return null;
+  return { min: Math.min(...vals), max: Math.max(...vals) };
+}
+
+const DRIVE_EDGE_PAD = 6 / UPFT;
+
+/** Drive road runs past the outline so clip can cut it flush to the visible corner. */
+export function stretchDriveRoad<T extends { id: string; category?: string; shape: string; x: number; y: number; length: number; width: number }>(
+  yard: AddedYard,
+  mark: T,
+): T {
+  if (mark.category !== "roads" || !mark.id.includes("road-drive")) return mark;
+  if (yard.outline.length < 3 && yard.kind !== "square" && yard.kind !== "radius") return mark;
+  const pts = outlineFeetPoints(yard);
+  if (pts.length < 3) return mark;
+  if (mark.shape === "road_v" || mark.length + 0.5 < mark.width) {
+    const span = bandSpan(pts, mark.x, mark.x + mark.length, "y");
+    if (!span) return mark;
+    return { ...mark, y: span.min - DRIVE_EDGE_PAD, width: span.max - span.min + DRIVE_EDGE_PAD * 2 };
+  }
+  const span = bandSpan(pts, mark.y, mark.y + mark.width, "x");
+  if (!span) return mark;
+  return { ...mark, x: span.min - DRIVE_EDGE_PAD, length: span.max - span.min + DRIVE_EDGE_PAD * 2 };
+}
+
+export function clampLabel(yard: AddedYard, length: number, width: number, x: number, y: number) {
+  const box = lotBox(yard);
+  const cx = Math.min(Math.max(0, x + length / 2), box.wide);
+  const cy = Math.min(Math.max(0, y + width / 2), box.tall);
+  return { x: cx - length / 2, y: cy - width / 2 };
+}
+
 export function yardFeetBox(yard: AddedYard) {
   return lotBox(yard);
+}
+
+function previewOutlineSpan(yard: AddedYard, outline: number[][], grip: number | null) {
+  const scale = grip ?? pictureOutlineScale(yard).scale;
+  return (scale * outlineMaxReach(outline)) / UPFT;
+}
+
+function markFitsLand(yard: AddedYard, mark: { category?: string; length: number; width: number; x: number; y: number }) {
+  if (mark.category === "roads") return roadOnLand(yard, mark.length, mark.width, mark.x, mark.y);
+  return spaceOnLand(yard, mark.length, mark.width, mark.x, mark.y);
+}
+
+function lotsStayOnLand(before: AddedYard, after: AddedYard) {
+  const prev = spaceRectsForPlacement(before);
+  const lotsOk = spaceRectsForPlacement(after).every((rect, i) => {
+    const was = prev[i];
+    if (!was || !spaceOnLand(before, was.length, was.width, was.x, was.y)) return true;
+    return spaceOnLand(after, rect.length, rect.width, rect.x, rect.y);
+  });
+  if (!lotsOk) return false;
+  const prevMarks = before.marks ?? [];
+  return (after.marks ?? []).every((mark, i) => {
+    const was = prevMarks[i];
+    if (!was || !markFitsLand(before, was)) return true;
+    return markFitsLand(after, mark);
+  });
 }
 
 export function spaceRectsForPlacement(yard: AddedYard) {
@@ -393,13 +522,17 @@ function markPeers(yard: AddedYard, ignoreId: string, self?: { category?: string
 }
 
 function alignMark(yard: AddedYard, self: { id: string; length: number; width: number; shape: string; facing?: string; category?: string }, x: number, y: number) {
-  if (self.category === "labels") return clampSpace(yard, self.length, self.width, x, y);
+  if (self.category === "labels") return clampLabel(yard, self.length, self.width, x, y);
   const box = lotBox(yard);
   const parts = markParts(self);
   const peers = markPeers(yard, self.id, self);
   const stuck = snapSpaceTopLeft(x + self.length / 2, y + self.width / 2, self.length, self.width, box, peers, parts);
+  const onLand =
+    self.category === "roads"
+      ? roadOnLand(yard, self.length, self.width, stuck.x, stuck.y)
+      : spaceOnLand(yard, self.length, self.width, stuck.x, stuck.y);
   const open =
-    spaceOnLand(yard, self.length, self.width, stuck.x, stuck.y) &&
+    onLand &&
       parts.every((part) => !peers.some((item) => markHits({ x: stuck.x + part.dx, y: stuck.y + part.dy, length: part.length, width: part.width }, item)));
   return open ? stuck : null;
 }
@@ -412,8 +545,12 @@ function settleMark(yard: AddedYard, id: string, x: number, y: number) {
   const raw = clampSpace(yard, self.length, self.width, x, y);
   const parts = markParts(self);
   const peers = markPeers(yard, id, self);
+  const rawOnLand =
+    self.category === "roads"
+      ? roadOnLand(yard, self.length, self.width, raw.x, raw.y)
+      : spaceOnLand(yard, self.length, self.width, raw.x, raw.y);
   if (
-    spaceOnLand(yard, self.length, self.width, raw.x, raw.y) &&
+    rawOnLand &&
       parts.every((part) => !peers.some((item) => markHits({ x: raw.x + part.dx, y: raw.y + part.dy, length: part.length, width: part.width }, item)))
   ) {
     return raw;
@@ -612,6 +749,7 @@ function areaMarks(items: { space: YardSpace; corners: Pt[] }[]) {
 
 function drawYard(yard: AddedYard, names: boolean) {
   const lot = footprint(yard);
+  const rim = outset(lot, 3);
   const pad = outset(lot, 70);
   const cenX = lot.reduce((s, p) => s + p[0], 0) / lot.length;
   const cenY = lot.reduce((s, p) => s + p[1], 0) / lot.length;
@@ -640,8 +778,9 @@ function drawYard(yard: AddedYard, names: boolean) {
     grass: { x: left - 4000, y: top - 4000, w: right - left + 8000, h: bottom - top + 8000 },
     padWalls: walls(pad, -24, 0, "#c9cdd3"),
     padTop: chain(pad.map((p) => iso(p[0], p[1], 0))),
-    lotWalls: walls(lot, 0, 20, "#2f7bd0"),
-    lotTop: chain(lot.map((p) => iso(p[0], p[1], 20))),
+    lotWalls: walls(rim, 0, 20.25, "#2f7bd0"),
+    lotTop: chain(rim.map((p) => iso(p[0], p[1], 20.25))),
+    lotClip: chain(rim.map((p) => iso(p[0], p[1], 20))),
     spaces: (() => {
       const laid = laidSpaces(yard);
       const nodes = laid
@@ -739,9 +878,28 @@ function shoelace(pts: number[][]) {
   return Math.abs(sum) / 2;
 }
 
+function scaleOutlineFromCentroid(pts: number[][], scale: number) {
+  if (Math.abs(scale - 1) < 0.005 || pts.length < 3) return pts;
+  const cx = pts.reduce((sum, pt) => sum + pt[0], 0) / pts.length;
+  const cy = pts.reduce((sum, pt) => sum + pt[1], 0) / pts.length;
+  return pts.map(([x, y]) => [cx + (x - cx) * scale, cy + (y - cy) * scale]);
+}
+
+function applyLeaseFootprint(long: number, wide: number, leasedAcres: number) {
+  if (!(long > 0) || !(wide > 0)) return { long, wide };
+  const scale = parcelAreaScale(long * wide, leasedAcres);
+  return {
+    long: Math.round(long * scale * 10) / 10,
+    wide: Math.round(wide * scale * 10) / 10,
+  };
+}
+
 function feetArea(yard: AddedYard) {
   if (yard.kind === "radius") return Math.PI * yard.radius ** 2;
-  if (yard.kind === "picture" && yard.outline.length > 2) return shoelace(yard.outline);
+  if (yard.kind === "picture" && yard.outline.length > 2) {
+    const leased = parseLeaseAcres(yard.lease?.acres);
+    return sitePlanDisplaySqft(yard.outline, yard.span, leased);
+  }
   return yard.length * yard.width;
 }
 
@@ -1273,6 +1431,7 @@ export function AddYardForm({
   const seenLink = useRef("");
   const nameTouched = useRef(Boolean(yard?.name?.trim()));
   const legalTouched = useRef(Boolean(yard?.fullName?.trim()));
+  const mapBase = useRef({ outline: [] as number[][], sqft: 0, long: 0, wide: 0 });
 
   useEffect(() => {
     const line = [street, cityLine].filter(Boolean).join(", ").trim();
@@ -1282,23 +1441,98 @@ export function AddYardForm({
     if (full) setLegalName(full);
   }, [street, cityLine, name]);
 
-  function sizedOutline(outline: number[][]) {
+  useEffect(() => {
+    const line = [street, cityLine].filter(Boolean).join(", ").trim();
+    if (!isElwood925(line)) return;
+    if (!lease.acres.trim()) {
+      setLease((prev) => filledLease({ ...prev, acres: "2.08" }));
+    }
+  }, [street, cityLine, lease.acres]);
+
+  function rememberMapBase(raw: { outline?: number[][]; length?: number; width?: number }) {
+    if (raw.outline && raw.outline.length > 2) {
+      mapBase.current = { outline: raw.outline, sqft: shoelace(raw.outline), long: 0, wide: 0 };
+      return;
+    }
+    if (raw.length && raw.width && raw.length > 0 && raw.width > 0) {
+      mapBase.current = { outline: [], sqft: raw.length * raw.width, long: raw.length, wide: raw.width };
+    }
+  }
+
+  function sizedOutline(raw: number[][]) {
+    const leased = parseLeaseAcres(lease.acres);
+    const reach = outlineMaxReach(raw);
+    const measured = measuredOutlineSqft(raw, reach);
+    const outline =
+      measured > 0 && leased > 0
+        ? scaledOutlineWithLeaseMargin(raw, reach, leased).outline
+        : measured > 0
+          ? scaleOutlineFromCentroid(raw, parcelAreaScale(measured, leased))
+          : raw;
     const xs = outline.map((pt) => pt[0]);
     const ys = outline.map((pt) => pt[1]);
     const wide = Math.max(...xs) - Math.min(...xs);
     const tall = Math.max(...ys) - Math.min(...ys);
+    const sqft = shoelace(outline);
+    const drawable = drawableAcres(measured, leased);
+    const note =
+      drawable > 0
+        ? `${drawable} ac footprint (${Math.round(sqft).toLocaleString("en-US")} sq ft). ${text.blankYard.parcelSqftHint} ${text.blankYard.found}`
+        : `${Math.round(sqft).toLocaleString("en-US")} ${text.blankYard.sqft}. ${text.blankYard.parcelSqftHint} ${text.blankYard.found}`;
     return {
       outline,
       length: Math.max(wide, tall),
       width: Math.min(wide, tall),
       diameter: 0,
-      note: `${Math.round(shoelace(outline)).toLocaleString("en-US")} ${text.blankYard.sqft}. ${text.blankYard.parcelSqftHint} ${text.blankYard.found}`,
+      note,
     };
   }
 
+  function leaseSizedRect(long: number, wide: number) {
+    const leased = parseLeaseAcres(lease.acres);
+    const sized = applyLeaseFootprint(long, wide, leased);
+    return { length: sized.long, width: sized.wide };
+  }
+
+  function footprintFromMapBase() {
+    const base = mapBase.current;
+    if (!(base.sqft > 0)) return null;
+    const leased = parseLeaseAcres(lease.acres);
+    if (base.outline.length > 2) return sizedOutline(base.outline);
+    if (base.long > 0 && base.wide > 0) {
+      const rect = leaseSizedRect(base.long, base.wide);
+      const sqft = rect.length * rect.width;
+      const drawable = drawableAcres(base.sqft, leased);
+      const note =
+        drawable > 0
+          ? `${drawable} ac footprint (${Math.round(sqft).toLocaleString("en-US")} sq ft). ${text.blankYard.parcelSqftHint} ${text.blankYard.found}`
+          : `${Math.round(sqft).toLocaleString("en-US")} ${text.blankYard.sqft}. ${text.blankYard.parcelSqftHint} ${text.blankYard.found}`;
+      return {
+        outline: [] as number[][],
+        length: rect.length,
+        width: rect.width,
+        diameter: 0,
+        note,
+      };
+    }
+    return null;
+  }
+
+  useEffect(() => {
+    const sized = footprintFromMapBase();
+    if (!sized) return;
+    fillRead(sized, sized.note);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-scale only when lease acres changes
+  }, [lease.acres]);
+
   function fillRead(next: { outline: number[][]; length: number; width: number; diameter: number }, hint: string) {
-    const lengthText = next.length > 0 ? String(formatFeet(next.length)) : "";
-    const widthText = next.width > 0 ? String(formatFeet(next.width)) : "";
+    const leased = parseLeaseAcres(lease.acres);
+    const rect =
+      next.length > 0 && next.width > 0 && next.outline.length < 3
+        ? leaseSizedRect(next.length, next.width)
+        : { length: next.length, width: next.width };
+    const lengthText = rect.length > 0 ? String(formatFeet(rect.length)) : "";
+    const widthText = rect.width > 0 ? String(formatFeet(rect.width)) : "";
     const diameterText = next.diameter > 0 ? String(formatFeet(next.diameter)) : "";
     setLength(lengthText);
     setWidth(widthText);
@@ -1340,10 +1574,12 @@ export function AddYardForm({
         return;
       }
       if (shot && drawn && shot.length > 0 && shot.width > 0) {
+        rememberMapBase({ length: shot.length, width: shot.width });
         fillRead(shot, shot.scaled ? text.blankYard.scaled : text.blankYard.fix);
         return;
       }
       if (shot && drawn && shot.outline.length > 2) {
+        rememberMapBase({ outline: shot.outline });
         const sized = sizedOutline(shot.outline);
         fillRead(sized, sized.note);
         return;
@@ -1355,6 +1591,7 @@ export function AddYardForm({
           setNote(text.blankYard.circleRead);
           return;
         }
+        rememberMapBase({ outline: located.outline });
         const sized = sizedOutline(located.outline);
         fillRead(sized, sized.note);
         return;
@@ -1364,6 +1601,7 @@ export function AddYardForm({
         return;
       }
       if (shot && shot.length > 0 && shot.width > 0) {
+        rememberMapBase({ length: shot.length, width: shot.width });
         fillRead(shot, shot.scaled ? text.blankYard.scaled : text.blankYard.fix);
         return;
       }
@@ -1380,6 +1618,10 @@ export function AddYardForm({
 
   function create() {
     const line = [street, cityLine].filter(Boolean).join(", ").trim();
+    if (isElwood925(line) || isElwood925(name)) {
+      setError(text.blankYard.elwoodUseInventory);
+      return;
+    }
     let title = name.trim();
     if (!title && line) {
       title = shortNameFromAddress(line);
@@ -1810,6 +2052,42 @@ function spaceLabel(spaces: YardSpace[], use: YardSpaceUse, index: number) {
   return `AC-${n}`;
 }
 
+function spaceFeetAt(yard: AddedYard, space: YardSpace) {
+  if (space.x != null && space.y != null) return { x: space.x, y: space.y };
+  const box = lotBox(yard);
+  const hit = laidSpaces(yard).find((item) => item.space.id === space.id);
+  if (!hit) return { x: 0, y: 0 };
+  return { x: (hit.corners[0][0] - box.left) / UPFT, y: (hit.corners[0][1] - box.top) / UPFT };
+}
+
+function lotPlaceError(yard: AddedYard, space: YardSpace, length: number, width: number, x: number, y: number) {
+  const box = lotBox(yard);
+  if (length > box.wide + 0.5 || width > box.tall + 0.5) return text.blankYard.spaceTooBig;
+  if (!spaceOnLand(yard, length, width, x, y)) return text.blankYard.spaceOffLand;
+  const me = { ...space, length, width, x, y };
+  const hit = laidSpaces(yard).some(({ space: other, corners }) => {
+    if (other.id === space.id) return false;
+    const at = {
+      ...other,
+      x: other.x ?? (corners[0][0] - box.left) / UPFT,
+      y: other.y ?? (corners[0][1] - box.top) / UPFT,
+    };
+    return overlaps(me, at, 0);
+  });
+  return hit ? text.blankYard.spaceOverlap : "";
+}
+
+function addPlaceError(yard: AddedYard, length: number, width: number) {
+  const box = lotBox(yard);
+  if (length > box.wide + 0.5 || width > box.tall + 0.5) return text.blankYard.spaceTooBig;
+  for (let y = 0; y + width <= box.tall + 0.5; y += 2) {
+    for (let x = 0; x + length <= box.wide + 0.5; x += 2) {
+      if (spaceOnLand(yard, length, width, x, y)) return text.blankYard.spaceNoRoom;
+    }
+  }
+  return text.blankYard.spaceOffLand;
+}
+
 function namedLabels(raw: string, n: number, spaces: YardSpace[], use: YardSpaceUse) {
   const base = raw.trim();
   const match = base.match(/^(.*?)(\d+)$/);
@@ -1828,6 +2106,7 @@ function LotFields({
   availableOn,
   vacantSince,
   customerId,
+  hasWater,
   customers,
   onChange,
 }: {
@@ -1836,8 +2115,18 @@ function LotFields({
   availableOn: string;
   vacantSince: string;
   customerId: string;
+  hasWater: boolean;
   customers: { id: string; name: string }[];
-  onChange: (patch: Partial<{ status: YardSpaceStatus; rate: string; availableOn: string; vacantSince: string; customerId: string }>) => void;
+  onChange: (
+    patch: Partial<{
+      status: YardSpaceStatus;
+      rate: string;
+      availableOn: string;
+      vacantSince: string;
+      customerId: string;
+      hasWater: boolean;
+    }>,
+  ) => void;
 }) {
   return (
     <>
@@ -1876,6 +2165,18 @@ function LotFields({
           options={[{ value: "", label: text.blankYard.spaceUnassigned }, ...customers.map((item) => ({ value: item.id, label: item.name }))]}
         />
       </label>
+      <label className="flex cursor-pointer items-start gap-2 text-sm text-[var(--ink)]">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 rounded border-[var(--border)]"
+          checked={hasWater}
+          onChange={(e) => onChange({ hasWater: e.target.checked })}
+        />
+        <span>
+          <span className="font-semibold">{text.blankYard.spaceWaterLabel}</span>
+          <span className="mt-0.5 block text-xs text-[var(--muted)]">{text.blankYard.spaceWaterHint}</span>
+        </span>
+      </label>
     </>
   );
 }
@@ -1893,7 +2194,7 @@ export function AddSpaces({
   /** Map click or selected lot — new parcels try here first (both rotations). */
   placeAt?: { x: number; y: number } | null;
   customers: { id: string; name: string }[];
-  onSave: (spaces: YardSpace[]) => void;
+  onSave: (spaces: YardSpace[]) => void | Promise<void>;
   onClear: () => void;
 }) {
   const [use, setUse] = useState<YardSpaceUse>(space?.use ?? "parking");
@@ -1906,10 +2207,12 @@ export function AddSpaces({
   const [availableOn, setAvailableOn] = useState(space?.availableOn ?? "");
   const [vacantSince, setVacantSince] = useState(space?.vacantSince ?? "");
   const [customerId, setCustomerId] = useState(space?.customerId ?? "");
+  const [hasWater, setHasWater] = useState(Boolean(space?.hasWater));
   const [color, setColor] = useState(space?.color || SPACE_FILL[space?.use ?? "parking"]);
   const [acreLay, setAcreLay] = useState<"h" | "v">("h");
   const [pickedAcre, setPickedAcre] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     setUse(space?.use ?? "parking");
@@ -1922,9 +2225,11 @@ export function AddSpaces({
     setAvailableOn(space?.availableOn ?? "");
     setVacantSince(space?.vacantSince ?? "");
     setCustomerId(space?.customerId ?? "");
+    setHasWater(Boolean(space?.hasWater));
     setColor(space?.color || SPACE_FILL[space?.use ?? "parking"]);
     setPickedAcre(null);
     setError("");
+    setSaving(false);
   }, [space?.id]);
 
   function details() {
@@ -1936,10 +2241,12 @@ export function AddSpaces({
       customerId,
       customerName: customers.find((item) => item.id === customerId)?.name ?? "",
       color,
+      hasWater,
     };
   }
 
   function add() {
+    if (saving) return;
     const n = Math.floor(Number(count));
     if (!(n > 0)) {
       setError(text.blankYard.spaceNeed);
@@ -1972,42 +2279,60 @@ export function AddSpaces({
       ...details(),
     }));
     /** Feet are already oriented via acreFeetForLay — do not rotate again in the scanner. */
-    const placed = placeAfter(yard, made, placeAt, "h");
-    if (!placed) {
-      setError(text.blankYard.spaceFit);
+    const box = lotBox(yard);
+    if (sized.length > box.wide + 0.5 || sized.width > box.tall + 0.5) {
+      setError(text.blankYard.spaceTooBig);
       return;
     }
-    onSave([...(yard.spaces ?? []), ...placed]);
-    setError("");
+    const placed = placeAfter(yard, made, placeAt, "h");
+    if (!placed) {
+      setError(addPlaceError(yard, sized.length, sized.width));
+      return;
+    }
+    void commit([...(yard.spaces ?? []), ...placed]);
   }
 
   function saveOne() {
-    if (!space) return;
+    if (!space || saving) return;
     const long = Number(length);
     const wide = Number(width);
     if (!(long > 0) || !(wide > 0)) {
       setError(text.blankYard.spaceNeed);
       return;
     }
-    const box = lotBox(yard);
-    if (space.x != null && space.y != null && (space.x + long > box.wide + 0.5 || space.y + wide > box.tall + 0.5)) {
-      setError(text.blankYard.spaceFit);
-      return;
+    const { x, y } = spaceFeetAt(yard, space);
+    if (long !== space.length || wide !== space.width) {
+      const blocked = lotPlaceError(yard, space, long, wide, x, y);
+      if (blocked) {
+        setError(blocked);
+        return;
+      }
     }
-    const at = clampSpace(yard, long, wide, space.x ?? 0, space.y ?? 0);
-    onSave(
+    void commit(
       (yard.spaces ?? []).map((item) =>
         item.id === space.id
-          ? { ...space, use, label: label.trim() || space.label, length: long, width: wide, ...details(), x: at.x, y: at.y }
+          ? { ...space, use, label: label.trim() || space.label, length: long, width: wide, ...details(), x, y }
           : item,
       ),
     );
-    setError("");
+  }
+
+  async function commit(spaces: YardSpace[]) {
+    setSaving(true);
+    try {
+      await onSave(spaces);
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : text.blankYard.spaceSaveFail);
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex-1 space-y-4 overflow-y-auto p-5">
+      <p className="text-xs leading-5 text-[var(--muted)]">{text.blankYard.spaceManageHint}</p>
       <div className="grid grid-cols-3 gap-1 rounded-xl bg-[var(--surface-muted)] p-1">
         {(["parking", "storage", "other"] as const).map((item) => (
           <button
@@ -2146,6 +2471,7 @@ export function AddSpaces({
         availableOn={availableOn}
         vacantSince={vacantSince}
         customerId={customerId}
+        hasWater={hasWater}
         customers={customers}
         onChange={(patch) => {
           if (patch.status) setStatus(patch.status);
@@ -2153,13 +2479,14 @@ export function AddSpaces({
           if (patch.availableOn != null) setAvailableOn(patch.availableOn);
           if (patch.vacantSince != null) setVacantSince(patch.vacantSince);
           if (patch.customerId != null) setCustomerId(patch.customerId);
+          if (patch.hasWater != null) setHasWater(patch.hasWater);
         }}
       />
       </div>
       <div className="border-t border-[var(--border)] p-5">
         {error ? <p className="mb-3 text-sm text-rose-700">{error}</p> : null}
-        <Button type="button" className="w-full" onClick={space ? saveOne : add}>
-          {space ? text.blankYard.spaceSave : text.blankYard.spaceAdd}
+        <Button type="button" className="w-full" disabled={saving} onClick={space ? saveOne : add}>
+          {saving ? text.blankYard.spaceSaving : space ? text.blankYard.spaceSave : text.blankYard.spaceAdd}
         </Button>
         {space ? (
           <button type="button" className="mt-3 w-full text-center text-sm font-medium text-[var(--muted)] hover:text-[var(--ink)]" onClick={onClear}>
@@ -2231,7 +2558,7 @@ function StampPlacementGhost({
 }
 
 export function YardSolid({
-  yard,
+  yard: yardIn,
   moving,
   layoutDraw,
   stamp,
@@ -2244,6 +2571,7 @@ export function YardSolid({
   onLabel,
   onOpen,
   onPadClick,
+  onOutlineChange,
   actions,
 }: {
   yard: AddedYard;
@@ -2260,6 +2588,8 @@ export function YardSolid({
   onOpen?: (id: string) => void;
   /** Open add-spaces at this point on the land (feet from top-left of the pad). */
   onPadClick?: (x: number, y: number) => void;
+  /** Redraw: drag map/lease outline handles (picture yards only). */
+  onOutlineChange?: (outline: number[][], finalize?: boolean) => void;
   actions?: React.ReactNode;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
@@ -2302,8 +2632,26 @@ export function YardSolid({
   const [stampPreview, setStampPreview] = useState<StampPlacement | null>(null);
   const stampCarry = useRef(false);
   const pointer = useRef<{ x: number; y: number } | null>(null);
+  const outlineDrag = useRef<OutlineDrag | null>(null);
+  const outlineScale = useRef<number | null>(null);
+  const [outlineGripScale, setOutlineGripScale] = useState<number | null>(null);
+  const [outlineCursor, setOutlineCursor] = useState<string | null>(null);
+  const [outlinePreview, setOutlinePreview] = useState<number[][] | null>(null);
+  const [outlineViewBox, setOutlineViewBox] = useState<string | null>(null);
+  const outlinePaint = useRef(0);
+  const outlineLastClient = useRef({ x: 0, y: 0 });
+  const outlineHold = useRef<number[][] | null>(null);
+  const outlineEdit =
+    Boolean(layoutDraw && !stamp && yardIn.kind === "picture" && yardIn.outline.length > 2 && onOutlineChange);
+  const yardOnMap = useMemo(() => {
+    const base = outlinePreview
+      ? yardShiftedForOutline(yardIn, outlinePreview, previewOutlineSpan(yardIn, outlinePreview, outlineGripScale))
+      : yardIn;
+    return { ...base, marks: (base.marks ?? []).map((mark) => stretchDriveRoad(base, mark)) };
+  }, [yardIn, outlinePreview, outlineGripScale]);
+  const yard = yardOnMap;
   const dragPieces = Boolean(moving || layoutDraw);
-  const scene = useMemo(() => drawYard(yard, dragPieces || !layoutDraw), [yard, moving, layoutDraw, dragPieces]);
+  const scene = useMemo(() => drawYard(yardOnMap, dragPieces || !layoutDraw), [yardOnMap, moving, layoutDraw, dragPieces]);
   const inspect = !moving && !layoutDraw;
 
   useEffect(() => {
@@ -2379,6 +2727,68 @@ export function YardSolid({
     point.y = clientY;
     const spot = point.matrixTransform(m.inverse());
     return uniso((spot.x - view.current.x) / view.current.k, (spot.y - view.current.y) / view.current.k, FLOOR);
+  }
+
+  function pointerOutlineFeet(clientX: number, clientY: number) {
+    const plan = toPlan(clientX, clientY);
+    if (!plan) return null;
+    const scale = outlineScale.current ?? pictureOutlineScale(yard).scale;
+    return planToOutlineFeet(plan[0], plan[1], scale);
+  }
+
+  function paintOutlinePreview() {
+    const drag = outlineDrag.current;
+    if (!drag) return;
+    const feet = pointerOutlineFeet(outlineLastClient.current.x, outlineLastClient.current.y);
+    if (!feet) return;
+    const next = outlineDuringDrag(drag, feet[0], feet[1]);
+    const shifted = yardShiftedForOutline(yardIn, next, previewOutlineSpan(yardIn, next, outlineScale.current));
+    if (!lotsStayOnLand(yardIn, shifted)) return;
+    outlineHold.current = next;
+    setOutlinePreview(next);
+  }
+
+  function scheduleOutlinePreview() {
+    if (outlinePaint.current) return;
+    outlinePaint.current = requestAnimationFrame(() => {
+      outlinePaint.current = 0;
+      paintOutlinePreview();
+    });
+  }
+
+  function pieceUnderPointer(clientX: number, clientY: number) {
+    for (const node of document.elementsFromPoint(clientX, clientY)) {
+      const el = node as Element;
+      const spaceId = el.closest?.("[data-space]")?.getAttribute("data-space") ?? "";
+      if (spaceId) return { kind: "space" as const, id: spaceId };
+      const markId = el.closest?.("[data-mark]")?.getAttribute("data-mark") ?? "";
+      if (markId && markId !== "preview") return { kind: "mark" as const, id: markId };
+    }
+    return null;
+  }
+
+  function endOutlineDrag(e: React.PointerEvent<SVGSVGElement>) {
+    const drag = outlineDrag.current;
+    if (!drag) return;
+    if (outlinePaint.current) cancelAnimationFrame(outlinePaint.current);
+    outlinePaint.current = 0;
+    const feet = pointerOutlineFeet(e.clientX, e.clientY);
+    if (onOutlineChange) {
+      const snapped = feet ? outlineDuringDragSnap(drag, feet[0], feet[1]) : null;
+      const commitSpan = snapped ? outlineMaxReach(snapped) : 0;
+      const snappedOk =
+        snapped && lotsStayOnLand(yardIn, yardShiftedForOutline(yardIn, snapped, commitSpan)) ? snapped : null;
+      const held = outlineHold.current;
+      const next = snappedOk ?? held;
+      if (next) onOutlineChange(next, true);
+    }
+    outlineDrag.current = null;
+    outlineHold.current = null;
+    outlineScale.current = null;
+    setOutlineGripScale(null);
+    setOutlinePreview(null);
+    setOutlineViewBox(null);
+    e.currentTarget.releasePointerCapture(e.pointerId);
   }
 
   function stampAtClient(clientX: number, clientY: number, tool?: DrawStamp) {
@@ -2468,10 +2878,15 @@ export function YardSolid({
     const spot = point.matrixTransform(held.inv);
     const now = uniso((spot.x - view.current.x) / view.current.k, (spot.y - view.current.y) / view.current.k, FLOOR);
     const rawY = held.oy + (now[1] - held.planY) / UPFT;
-    const next = {
-      x: Math.min(held.maxX, Math.max(0, held.ox + (now[0] - held.planX) / UPFT)),
-      y: Math.min(held.maxY, Math.max(0, rawY)),
-    };
+    const markNow = held.kind === "mark" ? yard.marks?.find((item) => item.id === held.id) : undefined;
+    const rawX = held.ox + (now[0] - held.planX) / UPFT;
+    const next =
+      markNow?.category === "labels"
+        ? clampLabel(yard, held.length, held.width, rawX, rawY)
+        : {
+            x: Math.min(held.maxX, Math.max(0, rawX)),
+            y: Math.min(held.maxY, Math.max(0, rawY)),
+          };
     const trashRect = trashBar.current?.getBoundingClientRect();
     const atBottom = Boolean(trashRect && clientY >= trashRect.top + 8);
     if (held.trash !== atBottom) {
@@ -2496,8 +2911,16 @@ export function YardSolid({
     }
     if (mark && mark.category !== "roads" && mark.category !== "gates" && mark.category !== "labels") return;
     const piece = space ?? mark;
-    const onLand = piece ? spaceOnLand(yard, piece.length, piece.width, next.x, next.y) : true;
-    const was = piece ? spaceOnLand(yard, piece.length, piece.width, held.at.x, held.at.y) : true;
+    const landOk = (x: number, y: number) =>
+      mark?.category === "roads"
+        ? roadOnLand(yard, piece!.length, piece!.width, x, y)
+        : mark?.category === "labels"
+          ? true
+          : piece
+            ? spaceOnLand(yard, piece.length, piece.width, x, y)
+            : true;
+    const onLand = landOk(next.x, next.y);
+    const was = landOk(held.at.x, held.at.y);
     if (onLand || !was) held.at = next;
   }
 
@@ -2557,7 +2980,10 @@ export function YardSolid({
   }
 
   const v = view.current;
-  const sqft = feetArea(yard);
+  const measuredSqft = feetArea(yardOnMap);
+  const leasedAcres = parseLeaseAcres(yard.lease?.acres);
+  const assignableSlots =
+    yard.spaces?.filter((space) => !(space as { archived?: boolean }).archived).length ?? 0;
   const hover = inspect ? yard.spaces?.find((space) => space.id === hoverId) ?? null : null;
   const hoverTone = hover ? spaceTone(hover) : null;
 
@@ -2570,9 +2996,11 @@ export function YardSolid({
     >
       <div className="relative z-10 flex shrink-0 items-center gap-3 border-b border-[var(--border)] bg-white/90 px-4 py-2 text-xs text-[var(--muted)]">
         <span className="font-medium text-[var(--ink)]">{text.blankYard.sitePlan}</span>
-        {sqft > 0 ? (
+        {measuredSqft > 0 ? (
           <span className="shrink-0 font-medium tabular-nums text-[var(--ink)]">
-            {Math.round(sqft).toLocaleString("en-US")} {text.blankYard.sqft}
+            {leasedAcres > 0
+              ? `${text.blankYard.sitePlanLeaseSlots(leasedAcres, assignableSlots)} · ${Math.round(measuredSqft).toLocaleString("en-US")} ${text.blankYard.sqft}`
+              : `${Math.round(measuredSqft).toLocaleString("en-US")} ${text.blankYard.sqft}`}
           </span>
         ) : null}
         <span className="hidden min-w-0 flex-1 truncate md:inline">
@@ -2581,7 +3009,9 @@ export function YardSolid({
               ? stampPreview && !stampPreview.valid
                 ? (text.blankYard.drawInvalid ?? "Cannot place here — stays inside the yard with no overlap.")
                 : text.blankYard.drawDragPlace
-              : text.blankYard.redrawMoveHint
+              : outlineEdit
+                ? text.blankYard.redrawOutlineHint
+                : text.blankYard.redrawMoveHint
             : moving
               ? text.blankYard.spaceMove
               : yard.spaces?.length
@@ -2627,16 +3057,22 @@ export function YardSolid({
       >
         <svg
           ref={svgRef}
-          viewBox={scene.viewBox}
+          viewBox={outlineViewBox ?? scene.viewBox}
           preserveAspectRatio="xMidYMid meet"
           className={cn(
             "absolute inset-0 h-full w-full touch-none select-none",
-            layoutDraw && stamp ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
+            outlineEdit && outlineCursor
+              ? ""
+              : layoutDraw && stamp
+                ? "cursor-crosshair"
+                : "cursor-grab active:cursor-grabbing",
           )}
+          style={outlineEdit && outlineCursor ? { cursor: outlineCursor } : undefined}
           role="group"
           aria-label={yard.name}
           onPointerLeave={() => {
             setHoverId(null);
+            setOutlineCursor(null);
             if (!stampCarry.current) setStampPreview(null);
           }}
           onPointerDown={(e) => {
@@ -2650,30 +3086,47 @@ export function YardSolid({
             const id = target.closest?.("[data-space]")?.getAttribute("data-space") ?? "";
             const seen = target.closest?.("[data-mark]")?.getAttribute("data-mark") ?? "";
             let markId = id || seen === "preview" ? "" : seen;
-            if (!id && !markId && (moving || layoutDraw)) {
-              for (const node of document.elementsFromPoint(e.clientX, e.clientY)) {
-                const found = (node as Element).closest?.("[data-mark]")?.getAttribute("data-mark") ?? "";
-                if (found && found !== "preview") {
-                  markId = found;
-                  break;
-                }
-              }
+            let spaceId = id;
+            if (!spaceId && !markId && (moving || layoutDraw)) {
+              const under = pieceUnderPointer(e.clientX, e.clientY);
+              if (under?.kind === "space") spaceId = under.id;
+              else if (under?.kind === "mark") markId = under.id;
             }
             const mark = markId ? yard.marks?.find((item) => item.id === markId) : undefined;
             const placeLabel =
-              layoutDraw && stamp?.category === "labels" && !id && mark?.category !== "labels";
+              layoutDraw && stamp?.category === "labels" && !spaceId && mark?.category !== "labels";
             const placeStamp =
               layoutDraw && stamp && stamp.category !== "labels";
+            if (outlineEdit && !spaceId && !mark) {
+              const gripScale = pictureOutlineScale(yard).scale;
+              const hit = pickOutlineDrag(e.clientX, e.clientY, yardOnMap.outline, gripScale);
+              if (hit) {
+                stampCarry.current = false;
+                setStampPreview(null);
+                hold.current = null;
+                drag.current = null;
+                outlineScale.current = gripScale;
+                outlineHold.current = null;
+                setOutlineGripScale(gripScale);
+                setOutlineViewBox(scene.viewBox);
+                setOutlineCursor(hit.cursor);
+                outlineLastClient.current = { x: e.clientX, y: e.clientY };
+                const feet = pointerOutlineFeet(e.clientX, e.clientY);
+                outlineDrag.current = feet ? withGrabFeet(hit.drag, feet[0], feet[1]) : hit.drag;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                return;
+              }
+            }
             if (placeStamp) {
               stampCarry.current = true;
               drag.current = null;
               hold.current = null;
               const plan = stampAtClient(e.clientX, e.clientY);
               if (plan) setStampPreview(plan);
-            } else if (!placeLabel && ((id && dragPieces) || (mark && dragPieces))) {
+            } else if (!placeLabel && ((spaceId && dragPieces) || (mark && dragPieces))) {
               stampCarry.current = false;
               setStampPreview(null);
-              const pad = id ? laidSpaces(yard).find((item) => item.space.id === id) : undefined;
+              const pad = spaceId ? laidSpaces(yard).find((item) => item.space.id === spaceId) : undefined;
               const box = lotBox(yard);
               const length = mark?.length ?? pad?.space.length ?? 1;
               const width = mark?.width ?? pad?.space.width ?? 1;
@@ -2692,7 +3145,7 @@ export function YardSolid({
                 planX = plan[0];
                 planY = plan[1];
               }
-              const heldId = mark?.id ?? id;
+              const heldId = mark?.id ?? spaceId;
               drag.current = null;
               hold.current = {
                 id: heldId,
@@ -2720,11 +3173,25 @@ export function YardSolid({
               };
             } else {
               hold.current = null;
-              drag.current = { x: e.clientX, y: e.clientY, id, moved: false };
+              drag.current = { x: e.clientX, y: e.clientY, id: spaceId, moved: false };
             }
             e.currentTarget.setPointerCapture(e.pointerId);
           }}
           onPointerMove={(e) => {
+            if (outlineDrag.current) {
+              outlineLastClient.current = { x: e.clientX, y: e.clientY };
+              scheduleOutlinePreview();
+              return;
+            }
+            if (outlineEdit && !stamp) {
+              const overPiece = pieceUnderPointer(e.clientX, e.clientY);
+              if (overPiece) {
+                setOutlineCursor(null);
+              } else {
+                const hoverScale = outlineGripScale ?? pictureOutlineScale(yardOnMap).scale;
+                setOutlineCursor(pickOutlineHoverCursor(e.clientX, e.clientY, yardOnMap.outline, hoverScale));
+              }
+            }
             const held = hold.current;
             if (held && dragPieces) {
               if (Math.hypot(e.clientX - held.x, e.clientY - held.y) > 3) held.moved = true;
@@ -2757,6 +3224,10 @@ export function YardSolid({
           }}
           onPointerUp={(e) => {
             pointing.current = false;
+            if (outlineDrag.current) {
+              endOutlineDrag(e);
+              return;
+            }
             if (hold.current && (hold.current.kind === "mark" || hold.current.kind === "space")) {
               stampCarry.current = false;
               endHold(e);
@@ -2779,6 +3250,10 @@ export function YardSolid({
           }}
           onPointerCancel={(e) => {
             pointing.current = false;
+            if (outlineDrag.current) {
+              endOutlineDrag(e);
+              return;
+            }
             if (layoutDraw && stampCarry.current) {
               stampCarry.current = false;
               setStampPreview(stamp ? stampAtClient(e.clientX, e.clientY) : null);
@@ -2792,18 +3267,31 @@ export function YardSolid({
         >
           <rect x={scene.grass.x} y={scene.grass.y} width={scene.grass.w} height={scene.grass.h} fill="#dde7d0" />
           <g transform={`translate(${v.x} ${v.y}) scale(${v.k})`}>
+            <defs>
+              <clipPath id={`yard-road-clip-${yard.id}`}>
+                <polygon points={scene.lotClip} />
+              </clipPath>
+            </defs>
             {scene.padWalls}
             <polygon points={scene.padTop} fill="#eaecf0" stroke="#e0e2e7" strokeWidth={1} />
             {scene.trees}
             {scene.lotWalls}
-            <polygon points={scene.lotTop} fill="#57a5f5" stroke="#4a97ea" strokeWidth={0.8} />
+            <polygon
+              points={scene.lotTop}
+              fill="#57a5f5"
+              stroke="#3d8fd4"
+              strokeWidth={1.1}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              shapeRendering="geometricPrecision"
+            />
             {scene.spaces}
             {[...(yard.marks ?? [])]
               .filter((mark) => mark?.id && mark?.category)
               .sort((a, b) => (a.category === "gates" ? 2 : a.category === "labels" ? 3 : 0) - (b.category === "gates" ? 2 : b.category === "labels" ? 3 : 0))
               .map((mark) => {
                 const box = lotBox(yard);
-                return (
+                const graphic = (
                   <YardMarkGraphic
                     key={mark.id}
                     mark={mark}
@@ -2813,14 +3301,34 @@ export function YardSolid({
                     interactive={Boolean(moving || layoutDraw)}
                   />
                 );
+                if (mark.category !== "roads") return graphic;
+                return (
+                  <g key={mark.id} clipPath={`url(#yard-road-clip-${yard.id})`}>
+                    {graphic}
+                  </g>
+                );
               })}
             {stampPreview && layoutDraw && stamp ? (
-              <StampPlacementGhost
-                key={`${stamp.category}-${stamp.shape}-${stamp.facing ?? ""}-${stamp.acreLay ?? "h"}-${stamp.acreLength ?? ""}-${stamp.acreWidth ?? ""}`}
-                box={lotBox(yard)}
-                placement={stampPreview}
-                stamp={stamp}
-              />
+              stamp.category === "roads" ? (
+                <g clipPath={`url(#yard-road-clip-${yard.id})`}>
+                  <StampPlacementGhost
+                    key={`${stamp.category}-${stamp.shape}-${stamp.facing ?? ""}-${stamp.acreLay ?? "h"}-${stamp.acreLength ?? ""}-${stamp.acreWidth ?? ""}`}
+                    box={lotBox(yard)}
+                    placement={stampPreview}
+                    stamp={stamp}
+                  />
+                </g>
+              ) : (
+                <StampPlacementGhost
+                  key={`${stamp.category}-${stamp.shape}-${stamp.facing ?? ""}-${stamp.acreLay ?? "h"}-${stamp.acreLength ?? ""}-${stamp.acreWidth ?? ""}`}
+                  box={lotBox(yard)}
+                  placement={stampPreview}
+                  stamp={stamp}
+                />
+              )
+            ) : null}
+            {outlineEdit ? (
+              <OutlineResizeHandles yard={yardOnMap} active scale={outlineGripScale ?? undefined} />
             ) : null}
             {yard.spaces?.length ? null : (
               <text

@@ -253,7 +253,7 @@ export function ensurePaddockLayouts(state: { yards: StoredYard[]; lots: Lot[]; 
 
 /** Occupancy stays on the lot. The plan keeps size and position. */
 export function paintPaddockYard(yard: StoredYard, lots: Lot[], people: Person[]): StoredYard {
-  if (!isPaddockEditor(yard.id)) return yard;
+  if (!isPaddockEditor(yard.id) && yard.id !== 'elwood-925') return yard;
   const byId = new Map(lots.filter((lot) => lot.propertyId === yard.id).map((lot) => [lot.id, lot]));
   return {
     ...yard,

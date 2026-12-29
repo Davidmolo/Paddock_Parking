@@ -5,7 +5,7 @@
  *   3. address + city (when showAddress)
  *
  * To bring a yard live: set live true, fill address/city/QB, add propertyMetrics + lots in seed,
- * add sitePlanSlug + yard-maps HTML + PADDOCK_EDITOR_IDS when there is an inventory map.
+ * add sitePlanSlug + yard-maps HTML + drawable yard bootstrap when there is an inventory map.
  */
 
 export type SitePlanSlug = 'elwood' | '325' | '6060';

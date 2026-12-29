@@ -37,8 +37,8 @@ export const QuickBooksYardRow = memo(function QuickBooksYardRow({
           </span>
         )}
       </td>
-      <td className="px-4 py-3">
-        <div className="flex flex-col gap-0.5">
+      <td className="w-0 whitespace-nowrap px-4 py-3">
+        <div className="flex w-fit flex-col items-start gap-0.5">
           <Badge tone={linked ? "success" : "warning"}>
             {linked
               ? text.admin.quickBooksRowConnected

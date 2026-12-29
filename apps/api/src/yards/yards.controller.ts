@@ -11,6 +11,8 @@ import {
 import { DataStoreService } from '../data/data-store.service.js';
 import { SaveYardDto } from './dto/save-yard.dto.js';
 import { normalizeYardNames } from '../data/property-display.js';
+import { isDrawableYardId } from './drawable-yard.js';
+import { archiveDuplicateElwoodYards, ensureElwood925Layout } from './elwood-layout.js';
 import { ensurePaddockLayouts, isPaddockEditor, paintPaddockYard } from './paddock-layout.js';
 import {
   archiveSpace,
@@ -31,6 +33,16 @@ export class YardsController {
       lots: this.store.lots,
       customers: this.store.customers,
     });
+    ensureElwood925Layout({
+      yards: this.store.yards,
+      lots: this.store.lots,
+      customers: this.store.customers,
+    });
+    archiveDuplicateElwoodYards({
+      yards: this.store.yards,
+      lots: this.store.lots,
+      customers: this.store.customers,
+    });
     let yards = this.store.yards;
     if (archived === 'only') {
       yards = yards.filter((yard) => yard.archived);
@@ -44,7 +56,7 @@ export class YardsController {
 
   @Put(':id')
   save(@Param('id') id: string, @Body() dto: SaveYardDto) {
-    if (!id.startsWith('yard-') && !isPaddockEditor(id)) throw new BadRequestException('Yard id is not valid');
+    if (!isDrawableYardId(id)) throw new BadRequestException('Yard id is not valid');
     writeYard(
       this.store,
       normalizeYardNames({ ...dto, id, spaces: dto.spaces ?? [] }),
@@ -68,9 +80,7 @@ export class YardsController {
 
   @Post(':yardId/spaces/:spaceId/archive')
   archiveSpace(@Param('yardId') yardId: string, @Param('spaceId') spaceId: string) {
-    if (!yardId.startsWith('yard-') && !isPaddockEditor(yardId)) {
-      throw new BadRequestException('Yard id is not valid');
-    }
+    if (!isDrawableYardId(yardId)) throw new BadRequestException('Yard id is not valid');
     archiveSpace(this.store, yardId, spaceId);
     return { ok: true, archived: true };
   }
@@ -80,9 +90,7 @@ export class YardsController {
     @Param('yardId') yardId: string,
     @Param('spaceId') spaceId: string,
   ) {
-    if (!yardId.startsWith('yard-') && !isPaddockEditor(yardId)) {
-      throw new BadRequestException('Yard id is not valid');
-    }
+    if (!isDrawableYardId(yardId)) throw new BadRequestException('Yard id is not valid');
     restoreSpace(this.store, yardId, spaceId);
     return { ok: true, archived: false };
   }

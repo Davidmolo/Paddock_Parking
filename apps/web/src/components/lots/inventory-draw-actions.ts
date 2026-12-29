@@ -2,7 +2,8 @@ import type { AddedYard, YardSpace } from "./types";
 import type { CompassFacing, DrawStamp, YardMark, YardMarkShape } from "./yard-design-types";
 import { markHits, markParts, snapSpaceTopLeft } from "./draw-snap";
 import { acreBox, acreFeetForLay, gateFacingAt } from "./yard-plan-math";
-import { spaceOnLand, spaceRectsForPlacement, yardFeetBox } from "./blank-yard";
+import { clampLabel, roadOnLand, spaceOnLand, yardFeetBox } from "./blank-yard";
+import { placedRects, roadStampPlacement, stampBlockedBy, type PlacedRect } from "./inventory-road-place";
 
 export type StampPlacement = {
   x: number;
@@ -12,40 +13,7 @@ export type StampPlacement = {
   valid: boolean;
 };
 
-type PlacedRect = {
-  x: number;
-  y: number;
-  length: number;
-  width: number;
-  kind: YardMark["category"] | "lot";
-};
-
 type SpaceRect = { x: number; y: number; length: number; width: number };
-
-function placedRects(yard: AddedYard): PlacedRect[] {
-  return [
-    ...spaceRectsForPlacement(yard).map((rect) => ({ ...rect, kind: "lot" as const })),
-    ...(yard.marks ?? []).flatMap((mark) =>
-      markParts(mark).map((part) => ({
-        x: mark.x + part.dx,
-        y: mark.y + part.dy,
-        length: part.length,
-        width: part.width,
-        kind: mark.category,
-      })),
-    ),
-  ];
-}
-
-/** Roads and gates overlay parcels and each other (drive lanes, entry gates). */
-function stampBlockedBy(stamp: DrawStamp, peer: PlacedRect) {
-  if ((stamp.category === "roads" || stamp.category === "gates") && peer.kind === "lot") return false;
-  if (stamp.category === "gates" && peer.kind === "roads") return false;
-  if (stamp.category === "roads" && peer.kind === "gates") return false;
-  if (stamp.category === "acres" && peer.kind === "roads") return false;
-  if (stamp.category === "labels") return false;
-  return true;
-}
 
 /** Lots and lanes stay in the snap list for roads (flush to stalls). Gates skip both. */
 function snapObstacles(stamp: DrawStamp, peers: PlacedRect[]): SpaceRect[] {
@@ -86,7 +54,11 @@ function stampPlacementAt(
     rect.y >= -0.01 &&
     rect.x + rect.length <= box.wide + 0.01 &&
     rect.y + rect.width <= box.tall + 0.01;
-  if (!inBox || !spaceOnLand(yard, rect.length, rect.width, rect.x, rect.y)) return { ...rect, valid: false };
+  const onLand =
+    stamp.category === "roads"
+      ? roadOnLand(yard, rect.length, rect.width, rect.x, rect.y)
+      : spaceOnLand(yard, rect.length, rect.width, rect.x, rect.y);
+  if (!inBox || !onLand) return { ...rect, valid: false };
   const blocked = parts.some((part) =>
     placedRects(yard).some((item) => {
       if (!stampBlockedBy(stamp, item)) return false;
@@ -118,6 +90,9 @@ function resolveStampFeet(yard: AddedYard, stamp: DrawStamp, clickX: number, cli
     return stampPlacementAt(yard, stamp, span.length, span.width, clickX, clickY);
   }
   const size = orientedSize(stamp);
+  if (stamp.category === "roads") {
+    return roadStampPlacement(yard, stamp, size.length, size.width, clickX, clickY);
+  }
   return stampPlacementAt(yard, stamp, size.length, size.width, clickX, clickY);
 }
 
@@ -125,10 +100,9 @@ export function placementForStamp(yard: AddedYard, stamp: DrawStamp, clickX: num
   const box = yardFeetBox(yard);
   if (stamp.category === "labels") {
     const size = orientedSize(stamp);
-    const x = Math.min(Math.max(0, clickX - size.length / 2), Math.max(0, box.wide - size.length));
-    const y = Math.min(Math.max(0, clickY - size.width / 2), Math.max(0, box.tall - size.width));
-    const onLand = stamp.shape !== "water" || spaceOnLand(yard, size.length, size.width, x, y);
-    return { x, y, length: size.length, width: size.width, valid: onLand };
+    const at = clampLabel(yard, size.length, size.width, clickX - size.length / 2, clickY - size.width / 2);
+    const onLand = stamp.shape !== "water" || spaceOnLand(yard, size.length, size.width, at.x, at.y);
+    return { x: at.x, y: at.y, length: size.length, width: size.width, valid: onLand };
   }
   if (stamp.category === "acres") {
     const span = acreStampFeet(stamp);
@@ -137,7 +111,11 @@ export function placementForStamp(yard: AddedYard, stamp: DrawStamp, clickX: num
     }
   } else {
     const size = orientedSize(stamp);
-    if (!fitsInBox(box, size.length, size.width)) {
+    const straight = stamp.shape === "road_h" || stamp.shape === "road_v";
+    const fits = straight
+      ? Math.min(size.length, size.width) <= Math.min(box.wide, box.tall) + 0.5
+      : fitsInBox(box, size.length, size.width);
+    if (!fits) {
       return { x: 0, y: 0, length: size.length, width: size.width, valid: false };
     }
   }

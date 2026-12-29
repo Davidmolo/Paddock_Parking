@@ -1,4 +1,5 @@
 import type { Lot, LotStatus, LotType } from '../data/seed.js';
+import { isDrawableYardId } from './drawable-yard.js';
 import { isPaddockEditor } from './paddock-layout.js';
 
 export type StoredSpace = {
@@ -61,10 +62,17 @@ function liveSpaces(yard: StoredYard) {
   return (yard.spaces ?? []).filter((space) => !space.archived);
 }
 
-type YardStore = {
+export type YardStore = {
   yards: StoredYard[];
   lots: Lot[];
-  customers: { id: string; name: string; lotIds: string[] }[];
+  customers: {
+    id: string;
+    name: string;
+    lotIds: string[];
+    phone?: string;
+    leaseStart?: string;
+    leaseEnd?: string;
+  }[];
 };
 
 function lotType(use: string): LotType {
@@ -72,15 +80,19 @@ function lotType(use: string): LotType {
 }
 
 function lotFromSpace(propertyId: string, space: StoredSpace): Lot {
+  const area = space.length * space.width;
+  const acres = area > 0 ? Math.round((area / 43_560) * 100) / 100 : 0;
+  const acreLot = space.use !== 'parking' && acres >= 0.15;
   const lot: Lot = {
     id: space.id,
     propertyId,
     number: space.label,
-    size: `${space.length} × ${space.width} ft`,
-    lotType: lotType(space.use),
+    size: acreLot ? `${acres} acre` : `${space.length} × ${space.width} ft`,
+    lotType: acreLot ? 'acre' : lotType(space.use),
     monthlyRate: space.monthlyRate ?? 0,
     status: space.status ?? 'available',
   };
+  if (acreLot) lot.acres = acres;
   if (space.customerId) lot.customerId = space.customerId;
   if (space.availableOn) lot.availableOn = space.availableOn;
   if (space.vacantSince) lot.vacantSince = space.vacantSince;
@@ -215,7 +227,7 @@ export function archiveSpace(store: YardStore, yardId: string, spaceId: string) 
 }
 
 export function mirrorLot(store: YardStore, lot: Lot) {
-  if (!lot.propertyId.startsWith('yard-') && !isPaddockEditor(lot.propertyId)) return;
+  if (!isDrawableYardId(lot.propertyId)) return;
   const space = store.yards
     .find((yard) => yard.id === lot.propertyId)
     ?.spaces?.find((item) => item.id === lot.id);

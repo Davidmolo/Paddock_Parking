@@ -6,6 +6,8 @@ import type { AddedYard } from "./types";
 import type { DrawStamp, YardMarkCategory } from "./yard-design-types";
 import { InventoryDrawPalette } from "./inventory-draw-palette";
 import { YardSolid, liveSpaces } from "./blank-yard";
+import { snapOutlineFeet, spanForResizedOutline } from "./outline-resize-handles";
+import { yardShiftedForOutline } from "./yard-outline-shift";
 import { applyDrawStampPlacement, type StampPlacement } from "./inventory-draw-actions";
 
 export type InventoryDrawLayoutHandle = {
@@ -140,6 +142,11 @@ export const InventoryDrawLayout = forwardRef<InventoryDrawLayoutHandle, LayoutP
             setLabelId(id);
             setLabelText(mark ? mark.text ?? "" : space?.text ?? "");
             setStamp(null);
+          }}
+          onOutlineChange={(outline, finalize) => {
+            if (!finalize) return;
+            const next = snapOutlineFeet(outline);
+            queueSave(yardShiftedForOutline(latest.current, next, spanForResizedOutline(next)));
           }}
           actions={actions}
         />

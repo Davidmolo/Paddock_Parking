@@ -35,6 +35,8 @@ pnpm --filter @paddockparking/api run db:migrate-entities
 
 If `DB_URI` is **empty**, the API falls back to JSON under `apps/api/data/` (local only).
 
+For the same data as production, point `DB_URI` at the live Atlas `storage_pms` cluster (see `apps/api/.env`). Restart the API after pull; Elwood 925 inventory bootstraps on startup when the yard is still the default template.
+
 ## 3. Document files (`UPLOADS_DIR`)
 
 Carl PDFs, COI uploads, and portal documents are served from disk, not GridFS.
@@ -85,6 +87,7 @@ The API serves `/uploads/...` from local disk when present, otherwise streams fr
 ```powershell
 cd d:\azfs\yardpilot
 pnpm install
+pnpm --filter @paddockparking/api run build
 pnpm --filter @paddockparking/api run start:dev
 # second terminal:
 pnpm --filter @paddockparking/web run dev

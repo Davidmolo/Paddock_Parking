@@ -46,7 +46,8 @@ import {
 } from "@/components/lots/space-lot-card-lines";
 import { formatLotSizeFeet } from "@/lib/lot-availability";
 import { text } from "@/constants/text";
-import { propertyFullName } from "@/lib/property-display";
+import { isElwood925, propertyFullName } from "@/lib/property-display";
+import { catalogEntry } from "@/lib/property-catalog";
 import {
   resolveSitePlan,
   SITE_PLAN_OPTIONS,
@@ -95,8 +96,9 @@ function statusLabel(s: LotStatus | "all") {
 
 const ACRE_FILTERS = ["all", "0.25", "0.5", "1", "2", "3", "4", "5", "stall"] as const;
 
-/** Paddock site plans. The same Add spaces, Move, and Redraw layout tools open the editable plan. */
-const PADDOCK_EDITOR = new Set(["prop-16", "prop-325", "prop-6060"]);
+/** Drawable inventory maps (Paddock site plans + Phoenix 925 Elwood). */
+const PADDOCK_EDITOR = new Set(["prop-16", "prop-325", "prop-6060", "elwood-925"]);
+const ELWOOD_925 = catalogEntry("elwood-925");
 
 function lotVisible(lot: Lot, filter: LotStatus | "all", acreFilter: string) {
   if (filter !== "all" && lot.status !== filter) return false;
@@ -119,7 +121,7 @@ export default function LotsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Yard chosen for the site-plan map (independent when header is “All yards”). */
   const [mapYardId, setMapYardId] = useState<string>(
-    SITE_PLAN_OPTIONS[0].propertyId,
+    ELWOOD_925?.id ?? SITE_PLAN_OPTIONS[0].propertyId,
   );
   const [customId, setCustomId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -234,6 +236,14 @@ export default function LotsPage() {
   const showDrawnYardMap = usesDrawnPlan && Boolean(mapYard);
   const editorYardId = planEditorId;
   const editing = yards.find((yard) => yard.id === editingId) ?? null;
+  useEffect(() => {
+    if (adding || editingId) return;
+    if (customId?.startsWith("yard-")) return;
+    if (ELWOOD_925 && mapYardId === ELWOOD_925.id && customId !== ELWOOD_925.id) {
+      setCustomId(ELWOOD_925.id);
+    }
+  }, [mapYardId, customId, adding, editingId]);
+
   const people = (customers ?? []).map((item) => ({ id: item.id, name: item.name }));
   const spaceOpen = Boolean(mapYard && spacing);
   const spaceOn = usePresence(spaceOpen, 180);
@@ -338,8 +348,14 @@ export default function LotsPage() {
 
   async function persistYard(yard: AddedYard, next: AddedYard[]) {
     await queryClient.cancelQueries({ queryKey: queryKeys.yards() });
+    const prev = queryClient.getQueryData<AddedYard[]>(queryKeys.yards()) ?? yards;
     remember(next);
-    await endpoints.saveYard(yard);
+    try {
+      await endpoints.saveYard(yard);
+    } catch (err) {
+      remember(prev);
+      throw err;
+    }
     await refreshProperties();
     void queryClient.invalidateQueries({ queryKey: ["lots"] });
     void queryClient.invalidateQueries({ queryKey: queryKeys.yards() });
@@ -348,15 +364,6 @@ export default function LotsPage() {
   function saveMarks(marks: NonNullable<AddedYard["marks"]>) {
     if (!mapYard) return;
     const yard = { ...mapYard, marks };
-    void persistYard(
-      yard,
-      yards.map((item) => (item.id === yard.id ? yard : item)),
-    );
-  }
-
-  function saveSpaces(spaces: YardSpace[]) {
-    if (!mapYard) return;
-    const yard = { ...mapYard, spaces };
     void persistYard(
       yard,
       yards.map((item) => (item.id === yard.id ? yard : item)),
@@ -666,6 +673,30 @@ export default function LotsPage() {
           <div className={cn("flex min-h-[520px] flex-1 flex-col gap-3", view !== "map" && !(adding || editing) && "hidden")}>
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex flex-wrap gap-2">
+                {ELWOOD_925 ? (
+                  <button
+                    type="button"
+                    title={ELWOOD_925.fullName}
+                    onClick={() => {
+                      setAdding(false);
+                      setEditingId(null);
+                      setSpacing(false);
+                      setRedraw(false);
+                      setMapYardId(ELWOOD_925.id);
+                      setCustomId(ELWOOD_925.id);
+                      void queryClient.invalidateQueries({ queryKey: queryKeys.yards() });
+                    }}
+                    className={cn(
+                      "h-9 rounded-xl border px-3 text-xs font-semibold transition",
+                      customId === ELWOOD_925.id ||
+                        (!customId && !adding && mapYardId === ELWOOD_925.id)
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
+                        : "border-[var(--border)] bg-[var(--surface)] text-[var(--muted)] hover:border-[var(--accent)]",
+                    )}
+                  >
+                    {ELWOOD_925.shortName}
+                  </button>
+                ) : null}
                 {SITE_PLAN_OPTIONS.map((opt) => (
                   <button
                     key={opt.propertyId}
@@ -695,7 +726,13 @@ export default function LotsPage() {
                     {opt.label}
                   </button>
                 ))}
-                {yards.filter((yard) => yard.id.startsWith("yard-")).map((yard) => (
+                {yards
+                  .filter(
+                    (yard) =>
+                      yard.id.startsWith("yard-") &&
+                      !isElwood925(`${yard.address ?? ""} ${yard.name} ${yard.fullName ?? ""}`),
+                  )
+                  .map((yard) => (
                   <span key={yard.id} className="inline-flex">
                     <button
                       type="button"
@@ -705,6 +742,9 @@ export default function LotsPage() {
                         setSpacing(false);
                         setRedraw(false);
                         setCustomId(yard.id);
+                        if (mapYardId === ELWOOD_925?.id) {
+                          setMapYardId(SITE_PLAN_OPTIONS[0]?.propertyId ?? "prop-16");
+                        }
                       }}
                       title={yard.fullName ?? yard.name}
                       className={cn(
@@ -974,8 +1014,12 @@ export default function LotsPage() {
               space={openSpace}
               placeAt={placeAt}
               customers={people}
-              onSave={(spaces) => {
-                saveSpaces(spaces);
+              onSave={async (spaces) => {
+                const yard = { ...mapYard, spaces };
+                await persistYard(
+                  yard,
+                  yards.map((item) => (item.id === yard.id ? yard : item)),
+                );
                 setSpacing(false);
                 setAddAnchor(null);
               }}
@@ -1025,6 +1069,7 @@ export default function LotsPage() {
             </div>
 
             <div className="flex-1 space-y-4 overflow-y-auto p-5">
+              <p className="text-xs leading-5 text-[var(--muted)]">{text.blankYard.lotManageHint}</p>
               <label className="block space-y-1.5">
                 <span className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--muted)]">
                   Status
@@ -1156,7 +1201,9 @@ export default function LotsPage() {
               </Button>
               {save.isError && (
                 <p className="mt-2 text-sm text-rose-600">
-                  Could not save. Try again.
+                  {save.error instanceof Error && save.error.message
+                    ? save.error.message
+                    : text.blankYard.lotSaveFail}
                 </p>
               )}
             </div>

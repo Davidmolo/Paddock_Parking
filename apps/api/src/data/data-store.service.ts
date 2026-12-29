@@ -9,6 +9,7 @@ import {
 } from './property-catalog.js';
 import { properties as seedProperties, propertyMetrics } from './seed.js';
 import { yardFullName, yardShortName } from './property-display.js';
+import { archiveDuplicateElwoodYards, ensureElwood925Layout } from '../yards/elwood-layout.js';
 import { ensurePaddockLayouts } from '../yards/paddock-layout.js';
 import type {
   CollectionAccount,
@@ -204,7 +205,9 @@ export class DataStoreService implements OnModuleDestroy {
     this.vendors = track(this.state.vendors, save, seen);
     this.hydrating = false;
     const addedPaddock = ensurePaddockLayouts(this.state);
-    if (loaded.write || addedPaddock) this.flushSync();
+    const addedElwood = ensureElwood925Layout(this.state);
+    const archivedDup925 = archiveDuplicateElwoodYards(this.state);
+    if (loaded.write || addedPaddock || addedElwood || archivedDup925 > 0) this.flushSync();
     this.persistOnShutdown = () => {
       void this.flushSync();
     };
