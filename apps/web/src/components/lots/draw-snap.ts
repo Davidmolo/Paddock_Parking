@@ -128,20 +128,20 @@ function lotOverlaps(rect: SpaceRect, others: SpaceRect[]) {
   return others.some((other) => acreInteriorOverlap(rect, other));
 }
 
-function fitsBox(box: { wide: number; tall: number }, rect: SpaceRect) {
-  return (
-    rect.x >= -0.01 &&
-    rect.y >= -0.01 &&
-    rect.x + rect.length <= box.wide + 0.01 &&
-    rect.y + rect.width <= box.tall + 0.01
-  );
+function fitsBox(box: { wide: number; tall: number }, rect: SpaceRect, slack = 0) {
+  const pad = slack + 0.01;
+  return rect.x >= -pad && rect.y >= -pad && rect.x + rect.length <= box.wide + pad && rect.y + rect.width <= box.tall + pad;
 }
 
-function clampLot(box: { wide: number; tall: number }, length: number, width: number, x: number, y: number) {
+function clampLot(box: { wide: number; tall: number }, length: number, width: number, x: number, y: number, slack = 0) {
   return {
-    x: Math.min(Math.max(0, x), Math.max(0, box.wide - length)),
-    y: Math.min(Math.max(0, y), Math.max(0, box.tall - width)),
+    x: Math.min(Math.max(-slack, x), Math.max(-slack, box.wide - length + slack)),
+    y: Math.min(Math.max(-slack, y), Math.max(-slack, box.tall - width + slack)),
   };
+}
+
+function gateOpensAlongX(mark: { shape: string; facing?: string }) {
+  return mark.facing === "e" || mark.facing === "w" || mark.shape === "gate_e" || mark.shape === "gate_w";
 }
 
 function along(a0: number, a1: number, b0: number, b1: number, slack: number) {
@@ -159,6 +159,10 @@ export function markParts(mark: {
   const width = mark.width;
   const arm = Math.min(18, Math.min(length, width) * 0.5);
   if (mark.category === "gates" || mark.shape === "gate" || mark.shape.startsWith("gate_")) {
+    // Match the drawn gate so neighbours sit flush on the visible posts.
+    if (gateOpensAlongX(mark) === length >= width) {
+      return [{ dx: (length - width) / 2, dy: (width - length) / 2, length: width, width: length }];
+    }
     return [{ dx: 0, dy: 0, length, width }];
   }
   if (mark.shape === "road_ne") {
@@ -220,16 +224,57 @@ export function markParts(mark: {
   return [{ dx: 0, dy: 0, length, width }];
 }
 
-function nearestEdge(origin: number, edges: number[], pull: number) {
-  let best = origin;
-  let bestD = pull + 1;
-  for (const edge of edges) {
-    const d = Math.abs(edge - origin);
-    if (d <= 0.05 || d > pull || d >= bestD) continue;
-    best = edge;
-    bestD = d;
+type Outline = [number, number][];
+
+type SnapExtra = {
+  outline?: Outline;
+  /** Edges to line up with that do not block. */
+  guides?: SpaceRect[];
+  edges?: { xs: number[]; ys: number[] };
+  slack?: number;
+  onLand?: (x: number, y: number) => boolean;
+};
+
+const PULL = 12;
+const SNAP_TRIES = 6;
+
+/** Outline crossings along one line, in order. */
+function crossings(outline: Outline, axis: 0 | 1, at: number) {
+  const other = axis === 0 ? 1 : 0;
+  const hits: number[] = [];
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length]!;
+    if (p[other] > at === q[other] > at) return;
+    hits.push(p[axis] + ((at - p[other]) / (q[other] - p[other])) * (q[axis] - p[axis]));
+  });
+  return hits.sort((a, b) => a - b);
+}
+
+/** The run of land that holds a band across its whole thickness. */
+function landRun(outline: Outline, axis: 0 | 1, from: number, to: number, center: number) {
+  let min = -Infinity;
+  let max = Infinity;
+  for (const t of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+    const hits = crossings(outline, axis, from + (to - from) * t);
+    let run: [number, number] | null = null;
+    for (let i = 0; i + 1 < hits.length; i += 2) {
+      const pair: [number, number] = [hits[i]!, hits[i + 1]!];
+      const gap = (r: [number, number]) => Math.max(r[0] - center, center - r[1], 0);
+      if (!run || gap(pair) < gap(run)) run = pair;
+    }
+    if (!run) return null;
+    min = Math.max(min, run[0]);
+    max = Math.min(max, run[1]);
   }
-  return best;
+  return { min, max };
+}
+
+function nearEdges(origin: number, edges: number[]) {
+  const near = [...new Set(edges)]
+    .filter((edge) => Math.abs(edge - origin) <= PULL)
+    .sort((a, b) => Math.abs(a - origin) - Math.abs(b - origin))
+    .slice(0, SNAP_TRIES);
+  return near.includes(origin) ? near : [...near, origin];
 }
 
 /** Drop where the cursor is. If an edge is close, sit flush on it. No gap. */
@@ -241,16 +286,29 @@ export function snapSpaceTopLeft(
   box: { wide: number; tall: number },
   spaces: SpaceRect[],
   parts?: { dx: number; dy: number; length: number; width: number }[],
+  extra: SnapExtra = {},
 ): { x: number; y: number } {
-  const origin = clampLot(box, length, width, clickX - length / 2, clickY - width / 2);
-  const pull = 12;
+  const slack = extra.slack ?? 0;
+  const origin = clampLot(box, length, width, clickX - length / 2, clickY - width / 2, slack);
+  const pull = PULL;
   const pieces = parts?.length ? parts : [{ dx: 0, dy: 0, length, width }];
-  const xs: number[] = [];
-  const ys: number[] = [];
+  const xs: number[] = [...(extra.edges?.xs ?? [])];
+  const ys: number[] = [...(extra.edges?.ys ?? [])];
+  const targets = extra.guides ? [...spaces, ...extra.guides] : spaces;
   for (const piece of pieces) {
-    xs.push(-piece.dx, box.wide - piece.length - piece.dx);
-    ys.push(-piece.dy, box.tall - piece.width - piece.dy);
-    for (const s of spaces) {
+    if (!extra.edges) {
+      xs.push(-piece.dx, box.wide - piece.length - piece.dx);
+      ys.push(-piece.dy, box.tall - piece.width - piece.dy);
+    }
+    if (extra.outline && extra.outline.length > 2) {
+      const px = origin.x + piece.dx;
+      const py = origin.y + piece.dy;
+      const runX = landRun(extra.outline, 0, py, py + piece.width, px + piece.length / 2);
+      const runY = landRun(extra.outline, 1, px, px + piece.length, py + piece.width / 2);
+      if (runX) xs.push(runX.min - piece.dx, runX.max - piece.length - piece.dx);
+      if (runY) ys.push(runY.min - piece.dy, runY.max - piece.width - piece.dy);
+    }
+    for (const s of targets) {
       const px = origin.x + piece.dx;
       const py = origin.y + piece.dy;
       if (along(py, py + piece.width, s.y, s.y + s.width, pull)) {
@@ -261,15 +319,19 @@ export function snapSpaceTopLeft(
       }
     }
   }
-  const x = nearestEdge(origin.x, xs, pull);
-  const y = nearestEdge(origin.y, ys, pull);
   const seats = (at: { x: number; y: number }) =>
     pieces.map((piece) => ({ x: at.x + piece.dx, y: at.y + piece.dy, length: piece.length, width: piece.width }));
-  const fits = (at: { x: number; y: number }) => seats(at).every((rect) => fitsBox(box, rect) && !lotOverlaps(rect, spaces));
-  if (fits({ x, y })) return { x, y };
-  if (fits({ x, y: origin.y })) return { x, y: origin.y };
-  if (fits({ x: origin.x, y })) return { x: origin.x, y };
-  return origin;
+  const fits = (at: { x: number; y: number }) =>
+    seats(at).every((rect) => fitsBox(box, rect, slack) && !lotOverlaps(rect, spaces)) &&
+    (!extra.onLand || extra.onLand(at.x, at.y));
+  const xTry = nearEdges(origin.x, xs);
+  const yTry = nearEdges(origin.y, ys);
+  // Prefer the closest flush edges; fall back to the cursor only when those are taken.
+  const cost = (value: number, list: number[]) => (value === list[0] ? 0 : PULL + Math.abs(value - list[0]!));
+  const options = xTry
+    .flatMap((x) => yTry.map((y) => ({ x, y })))
+    .sort((a, b) => cost(a.x, xTry) + cost(a.y, yTry) - (cost(b.x, xTry) + cost(b.y, yTry)));
+  return options.find(fits) ?? origin;
 }
 
 export function snapAcreTopLeft(

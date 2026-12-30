@@ -1,5 +1,6 @@
 import type { YardMark } from "./yard-design-types";
 import { iso } from "./yard-plan-math";
+import { markParts } from "./draw-snap";
 
 const ROAD = "#5c5f66";
 const ROAD_EDGE = "#3d4046";
@@ -34,13 +35,13 @@ function caption(mark: YardMark, x: number, y: number, events: "auto" | "none", 
 }
 
 function chain(points: [number, number][], h: number) {
-  return points.map(([x, y]) => iso(x, y, h)).map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+  return points.map(([x, y]) => iso(x, y, h)).map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(" ");
 }
 
 const SURFACE = 20;
 
-function roadPoly(corners: [number, number][], fill = ROAD, edge = ROAD_EDGE, events: "auto" | "none" = "auto") {
-  return <polygon points={chain(corners, SURFACE)} fill={fill} stroke={edge} strokeWidth={0.6} strokeLinejoin="round" pointerEvents={events} />;
+function roadPoly(corners: [number, number][], fill = ROAD, edge = ROAD_EDGE, events: "auto" | "none" = "auto", width = 0.6) {
+  return <polygon points={chain(corners, SURFACE)} fill={fill} stroke={edge} strokeWidth={width} strokeLinejoin="round" pointerEvents={events} />;
 }
 
 function postPrism(x: number, y: number, w: number, h: number, events: "auto" | "none") {
@@ -60,8 +61,11 @@ function postPrism(x: number, y: number, w: number, h: number, events: "auto" | 
         return (
           <polygon
             key={index}
-            points={[...low, ...high].map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")}
+            points={[...low, ...high].map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(" ")}
             fill="#171a1f"
+            stroke="#171a1f"
+            strokeWidth={0.5}
+            strokeLinejoin="round"
             pointerEvents={events}
           />
         );
@@ -97,10 +101,6 @@ function gatePosts(corners: [number, number][], events: "auto" | "none") {
       ))}
     </g>
   );
-}
-
-function opensAlongX(mark: YardMark) {
-  return mark.facing === "e" || mark.facing === "w" || mark.shape === "gate_e" || mark.shape === "gate_w";
 }
 
 function roadOutline(
@@ -193,12 +193,17 @@ export function YardMarkGraphic({
   boxTop,
   upft,
   interactive,
+  layer,
+  bleed,
 }: {
   mark: YardMark;
   boxLeft: number;
   boxTop: number;
   upft: number;
   interactive?: boolean;
+  /** Split road drawing so joined roads share one outline with no seam. */
+  layer?: "edge" | "fill";
+  bleed?: { l: number; r: number; t: number; b: number };
 }) {
   const px = boxLeft + mark.x * upft;
   const py = boxTop + mark.y * upft;
@@ -217,39 +222,38 @@ export function YardMarkGraphic({
       [px, py + h],
     ];
     const arm = Math.min(18 * upft, Math.min(w, h) * 0.5);
-    const outline = roadOutline(mark.shape, px, py, w, h, cx, cy, arm);
-    if (outline) {
+    const shape = roadOutline(mark.shape, px, py, w, h, cx, cy, arm);
+    const lane = !shape && mark.id.includes("-lane");
+    const fill = lane ? LANE : ROAD;
+    const edge = lane ? LANE_EDGE : ROAD_EDGE;
+    const outline = (shape ?? corners).map(([x, y]): [number, number] => {
+      if (!bleed) return [x, y];
+      const dx = x === px ? -bleed.l : x === px + w ? bleed.r : 0;
+      const dy = y === py ? -bleed.t : y === py + h ? bleed.b : 0;
+      return [x + dx * upft, y + dy * upft];
+    });
+    if (layer === "edge") {
       return (
-        <g key={key} data-mark={mark.id} pointerEvents={hit}>
-          {hit === "auto" ? <polygon points={chain(outline, SURFACE)} fill="transparent" /> : null}
-          {roadPoly(outline, ROAD, ROAD_EDGE, hit)}
-          {caption(mark, cx, cy, "none")}
+        <g key={key} data-road-edge={mark.id} pointerEvents="none">
+          {roadPoly(outline, edge, edge, "none", 1.2)}
         </g>
       );
     }
-    const lane = mark.id.includes("-lane");
     return (
       <g key={key} data-mark={mark.id} pointerEvents={hit}>
-        {hit === "auto" ? <polygon points={chain(corners, SURFACE)} fill="transparent" /> : null}
-        {roadPoly(corners, lane ? LANE : ROAD, lane ? LANE_EDGE : ROAD_EDGE, hit)}
+        {hit === "auto" ? <polygon points={chain(outline, SURFACE)} fill="transparent" /> : null}
+        {layer === "fill" ? roadPoly(outline, fill, fill, hit, 0.4) : roadPoly(outline, fill, edge, hit)}
         {caption(mark, cx, cy, "none")}
       </g>
     );
   }
 
   if (mark.category === "gates") {
-    const alongX = opensAlongX(mark);
-    const wide = w >= h;
-    let gx = px;
-    let gy = py;
-    let gw = w;
-    let gh = h;
-    if (alongX === wide) {
-      gw = h;
-      gh = w;
-      gx = cx - gw / 2;
-      gy = cy - gh / 2;
-    }
+    const part = markParts(mark)[0]!;
+    const gx = px + part.dx * upft;
+    const gy = py + part.dy * upft;
+    const gw = part.length * upft;
+    const gh = part.width * upft;
     const corners: [number, number][] = [
       [gx, gy],
       [gx + gw, gy],
@@ -266,20 +270,25 @@ export function YardMarkGraphic({
   }
 
   if (mark.category === "trees") {
-    const scale = mark.shape === "tree_row" ? 0.85 : 1;
     const trees = mark.shape === "tree_row" ? 3 : 1;
+    const alongX = w >= h;
+    const cellW = alongX ? w / trees : w;
+    const cellH = alongX ? h : h / trees;
+    const r = Math.min(cellW, cellH) / 2;
+    const bed: [number, number][] = [[px, py], [px + w, py], [px + w, py + h], [px, py + h]];
     return (
       <g key={key} data-mark={mark.id} pointerEvents={hit}>
-        {hit === "auto" ? (
-          <polygon points={chain([[px, py], [px + w, py], [px + w, py + h], [px, py + h]], 1)} fill="transparent" />
-        ) : null}
+        <polygon points={chain(bed, SURFACE)} fill="#4f8f4a" fillOpacity={0.22} stroke="#3f7a3c" strokeOpacity={0.35} strokeWidth={0.6} strokeLinejoin="round" pointerEvents={hit} />
         {Array.from({ length: trees }, (_, i) => {
-          const tx = cx + (i - (trees - 1) / 2) * 28;
-          const [bx, by] = iso(tx, cy, 20);
+          const tx = alongX ? px + cellW * (i + 0.5) : cx;
+          const ty = alongX ? cy : py + cellH * (i + 0.5);
+          const [bx, by] = iso(tx, ty, SURFACE);
           return (
             <g key={i}>
-              <circle cx={bx} cy={by - 18 * scale} r={14 * scale} fill="#57a052" pointerEvents={hit} />
-              <rect x={bx - 2} y={by - 8} width={4} height={14} fill="#8a6a45" pointerEvents={hit} />
+              <ellipse cx={bx} cy={by} rx={r * 0.8} ry={r * 0.4} fill="rgba(20,32,20,.16)" pointerEvents={hit} />
+              <rect x={bx - r * 0.15} y={by - r * 1.2} width={r * 0.3} height={r * 1.2} rx={r * 0.1} fill="#8a6a45" pointerEvents={hit} />
+              <circle cx={bx} cy={by - r * 1.35} r={r} fill="#57a052" stroke="#468a42" strokeWidth={0.5} pointerEvents={hit} />
+              <circle cx={bx - r * 0.2} cy={by - r * 1.6} r={r * 0.55} fill="#69ba61" pointerEvents="none" />
             </g>
           );
         })}

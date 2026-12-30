@@ -2,7 +2,7 @@ import type { AddedYard, YardSpace } from "./types";
 import type { CompassFacing, DrawStamp, YardMark, YardMarkShape } from "./yard-design-types";
 import { markHits, markParts, snapSpaceTopLeft } from "./draw-snap";
 import { acreBox, acreFeetForLay, gateFacingAt } from "./yard-plan-math";
-import { clampLabel, roadOnLand, spaceOnLand, yardFeetBox } from "./blank-yard";
+import { clampLabel, labelOnLand, outlineFeetPoints, roadOnLand, spaceOnLand, yardFeetBox } from "./blank-yard";
 import { placedRects, roadStampPlacement, stampBlockedBy, type PlacedRect } from "./inventory-road-place";
 
 export type StampPlacement = {
@@ -47,7 +47,10 @@ function stampPlacementAt(
   const box = yardFeetBox(yard);
   const peers = placedRects(yard);
   const parts = markParts({ ...stamp, length, width });
-  const at = snapSpaceTopLeft(clickX, clickY, length, width, box, snapObstacles(stamp, peers), parts);
+  const at = snapSpaceTopLeft(clickX, clickY, length, width, box, snapObstacles(stamp, peers), parts, {
+    outline: outlineFeetPoints(yard),
+    onLand: (x, y) => spaceOnLand(yard, length, width, x, y),
+  });
   const rect = { x: at.x, y: at.y, length, width };
   const inBox =
     rect.x >= -0.01 &&
@@ -60,7 +63,7 @@ function stampPlacementAt(
       : spaceOnLand(yard, rect.length, rect.width, rect.x, rect.y);
   if (!inBox || !onLand) return { ...rect, valid: false };
   const blocked = parts.some((part) =>
-    placedRects(yard).some((item) => {
+    peers.some((item) => {
       if (!stampBlockedBy(stamp, item)) return false;
       return markHits(
         { x: rect.x + part.dx, y: rect.y + part.dy, length: part.length, width: part.width },
@@ -101,7 +104,7 @@ export function placementForStamp(yard: AddedYard, stamp: DrawStamp, clickX: num
   if (stamp.category === "labels") {
     const size = orientedSize(stamp);
     const at = clampLabel(yard, size.length, size.width, clickX - size.length / 2, clickY - size.width / 2);
-    const onLand = stamp.shape !== "water" || spaceOnLand(yard, size.length, size.width, at.x, at.y);
+    const onLand = stamp.shape !== "water" || labelOnLand(yard, size.length, size.width, at.x, at.y);
     return { x: at.x, y: at.y, length: size.length, width: size.width, valid: onLand };
   }
   if (stamp.category === "acres") {

@@ -37,7 +37,7 @@ function roadAxis(shape: string, length: number, width: number): "h" | "v" {
 export function placedRects(yard: AddedYard): PlacedRect[] {
   return [
     ...spaceRectsForPlacement(yard).map((rect) => ({ ...rect, kind: "lot" as const })),
-    ...(yard.marks ?? []).flatMap((mark) =>
+    ...(yard.marks ?? []).filter((mark) => mark.category !== "labels").flatMap((mark) =>
       markParts(mark).map((part) => ({
         x: mark.x + part.dx,
         y: mark.y + part.dy,
@@ -210,8 +210,10 @@ function straightRoadPlacement(
   const fitted = between || room <= run + ROAD_END_PULL ? room : run;
   let start = fitted === room ? gap.lo : Math.min(gap.hi - fitted, Math.max(gap.lo, horizontal ? at.x : at.y));
   if (fitted === run) {
-    if (start - gap.lo <= ROAD_END_PULL) start = gap.lo;
-    else if (gap.hi - (start + fitted) <= ROAD_END_PULL) start = gap.hi - fitted;
+    const pullLo = gap.lo === span.min ? ROAD_EDGE_PULL : ROAD_END_PULL;
+    const pullHi = gap.hi === span.max ? ROAD_EDGE_PULL : ROAD_END_PULL;
+    if (start - gap.lo <= pullLo) start = gap.lo;
+    else if (gap.hi - (start + fitted) <= pullHi) start = gap.hi - fitted;
   }
   const rect = horizontal
     ? { x: start, y: lane, length: fitted, width: thick }
