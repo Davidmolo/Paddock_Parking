@@ -1,7 +1,7 @@
 import type { AddedYard, YardSpace } from "./types";
 import type { CompassFacing, DrawStamp, YardMark, YardMarkShape } from "./yard-design-types";
 import { markHits, markParts, snapSpaceTopLeft } from "./draw-snap";
-import { acreBox, acreFeetForLay, gateFacingAt } from "./yard-plan-math";
+import { acreBox, acreFeetForYard, gateFacingAt } from "./yard-plan-math";
 import { clampLabel, labelOnLand, outlineFeetPoints, roadOnLand, spaceOnLand, yardFeetBox } from "./blank-yard";
 import { placedRects, roadStampPlacement, stampBlockedBy, type PlacedRect } from "./inventory-road-place";
 
@@ -15,12 +15,9 @@ export type StampPlacement = {
 
 type SpaceRect = { x: number; y: number; length: number; width: number };
 
-/** Lots and lanes stay in the snap list for roads (flush to stalls). Gates skip both. */
+/** Lots and lanes stay in the snap list so a new piece sits flush. Gates may sit on a road. */
 function snapObstacles(stamp: DrawStamp, peers: PlacedRect[]): SpaceRect[] {
-  const list =
-    stamp.category === "gates"
-      ? peers.filter((item) => item.kind !== "lot" && item.kind !== "roads")
-      : peers;
+  const list = stamp.category === "gates" ? peers.filter((item) => item.kind !== "roads") : peers;
   return list.map(({ x, y, length, width }) => ({ x, y, length, width }));
 }
 
@@ -74,7 +71,7 @@ function stampPlacementAt(
   return { ...rect, valid: !blocked };
 }
 
-function acreStampFeet(stamp: DrawStamp) {
+function acreStampFeet(yard: AddedYard, stamp: DrawStamp) {
   const lay = stamp.acreLay === "v" ? "v" : "h";
   const custom =
     stamp.acreLength != null &&
@@ -84,12 +81,13 @@ function acreStampFeet(stamp: DrawStamp) {
       ? { length: stamp.acreLength, width: stamp.acreWidth }
       : null;
   const acres = stamp.shape === "custom" ? 1 : Number(stamp.shape);
-  return acreFeetForLay(acres, lay, custom);
+  const span = acreFeetForYard(yard.id, acres, lay, custom);
+  return { length: Math.round(span.length), width: Math.round(span.width) };
 }
 
 function resolveStampFeet(yard: AddedYard, stamp: DrawStamp, clickX: number, clickY: number) {
   if (stamp.category === "acres") {
-    const span = acreStampFeet(stamp);
+    const span = acreStampFeet(yard, stamp);
     return stampPlacementAt(yard, stamp, span.length, span.width, clickX, clickY);
   }
   const size = orientedSize(stamp);
@@ -108,7 +106,7 @@ export function placementForStamp(yard: AddedYard, stamp: DrawStamp, clickX: num
     return { x: at.x, y: at.y, length: size.length, width: size.width, valid: onLand };
   }
   if (stamp.category === "acres") {
-    const span = acreStampFeet(stamp);
+    const span = acreStampFeet(yard, stamp);
     if (!fitsInBox(box, span.length, span.width)) {
       return { x: 0, y: 0, length: span.length, width: span.width, valid: false };
     }
@@ -165,14 +163,16 @@ export function applyDrawStampPlacement(yard: AddedYard, stamp: DrawStamp, place
   if (stamp.category === "acres") {
     const custom =
       stamp.acreLength != null && stamp.acreWidth != null && stamp.acreLength > 0 && stamp.acreWidth > 0;
+    const longFt = Math.round(placement.length);
+    const wideFt = Math.round(placement.width);
     const made: YardSpace = {
       id: `sp-${Date.now()}`,
       use: "other",
       label: custom
-        ? `${Math.round(placement.length)}×${Math.round(placement.width)} ft`
+        ? `${longFt}×${wideFt} ft`
         : `AC${stamp.shape}`,
-      length: placement.length,
-      width: placement.width,
+      length: longFt,
+      width: wideFt,
       status: "available",
       monthlyRate: 0,
       x: at.x,

@@ -1,3 +1,8 @@
+import { QUARTER_ACRE_LOT_FT } from "@/lib/yard-acre-margin";
+
+/** Phoenix Storage Yards — inventory uses square quarter-acre stamps, not Paddock strips. */
+export const ELWOOD_YARD_ID = "elwood-925";
+
 /** Shared plan coordinates for the isometric yard map (matches blank-yard). */
 export const UPFT = 1.5;
 const YAW = (32 * Math.PI) / 180;
@@ -116,6 +121,15 @@ export function acreSpans(acres: number): Array<{ length: number; width: number 
   return [base, flipped];
 }
 
+export function quarterAcreParcelFt(lay: "h" | "v") {
+  let size = {
+    length: QUARTER_ACRE_LOT_FT.width,
+    width: QUARTER_ACRE_LOT_FT.depth,
+  };
+  if (lay === "v") size = { length: size.width, width: size.length };
+  return size;
+}
+
 export function acreFeetForLay(
   acres: number,
   lay: "h" | "v",
@@ -127,6 +141,22 @@ export function acreFeetForLay(
       : acreBox(acres);
   if (lay === "v") size = { length: size.width, width: size.length };
   return size;
+}
+
+/** Paddock site plans use strip math; Elwood 925 uses lease quarter-acre boxes. */
+export function acreFeetForYard(
+  yardId: string | undefined,
+  acres: number,
+  lay: "h" | "v",
+  custom?: { length: number; width: number } | null,
+) {
+  if (custom && custom.length > 0 && custom.width > 0) {
+    return acreFeetForLay(acres, lay, custom);
+  }
+  if (yardId === ELWOOD_YARD_ID && Math.abs(acres - 0.25) < 0.01) {
+    return quarterAcreParcelFt(lay);
+  }
+  return acreFeetForLay(acres, lay, null);
 }
 
 export function acreFeet(acres: number) {

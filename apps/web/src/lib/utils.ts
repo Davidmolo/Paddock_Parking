@@ -27,8 +27,8 @@ export function formatFeet(value: number) {
   return Math.round(value);
 }
 
-/** Length/width fields in Add spaces — one decimal, no float noise from acre presets. */
+/** Length/width fields when loading from the map — whole feet; user may type decimals manually. */
 export function formatFeetInput(value: number) {
   if (!Number.isFinite(value) || value <= 0) return "";
-  return (Math.round(value * 10) / 10).toFixed(1);
+  return String(Math.round(value));
 }

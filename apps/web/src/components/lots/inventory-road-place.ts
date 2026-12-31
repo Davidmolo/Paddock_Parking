@@ -50,12 +50,10 @@ export function placedRects(yard: AddedYard): PlacedRect[] {
   ];
 }
 
-/** Roads and gates overlay parcels and each other (drive lanes, entry gates). */
+/** Gates may sit on a road. Lots, roads, and gates otherwise stop at a shared edge. */
 export function stampBlockedBy(stamp: DrawStamp, peer: PlacedRect) {
-  if ((stamp.category === "roads" || stamp.category === "gates") && peer.kind === "lot") return false;
   if (stamp.category === "gates" && peer.kind === "roads") return false;
   if (stamp.category === "roads" && peer.kind === "gates") return false;
-  if (stamp.category === "acres" && peer.kind === "roads") return false;
   if (stamp.category === "labels") return false;
   return true;
 }
@@ -154,7 +152,7 @@ function roadBlocked(
   });
 }
 
-/** Same-direction roads cut the lane. A crossing road is a stop, with a short overlap so the join looks flush. */
+/** Same-direction roads cut the lane. A crossing road is a stop, with a short overlap so the join looks flush. Lots stop the lane at their edge. */
 function laneCuts(yard: AddedYard, horizontal: boolean, lane: number, thick: number) {
   const cuts: { a0: number; a1: number }[] = [];
   for (const part of roadBlocks(yard)) {
@@ -165,6 +163,12 @@ function laneCuts(yard: AddedYard, horizontal: boolean, lane: number, thick: num
     const a1 = horizontal ? part.x + part.length : part.y + part.width;
     if (part.horizontal === horizontal || a1 - a0 <= ROAD_CROSS * 2 + 0.5) cuts.push({ a0, a1 });
     else cuts.push({ a0: a0 + ROAD_CROSS, a1: a1 - ROAD_CROSS });
+  }
+  for (const lot of spaceRectsForPlacement(yard)) {
+    const p0 = horizontal ? lot.y : lot.x;
+    const p1 = p0 + (horizontal ? lot.width : lot.length);
+    if (lane >= p1 - 0.2 || lane + thick <= p0 + 0.2) continue;
+    cuts.push(horizontal ? { a0: lot.x, a1: lot.x + lot.length } : { a0: lot.y, a1: lot.y + lot.width });
   }
   return cuts;
 }
@@ -181,7 +185,7 @@ function straightRoadPlacement(
   const box = yardFeetBox(yard);
   const peers = placedRects(yard);
   const obstacles = peers
-    .filter((peer) => peer.kind !== "lot" && peer.kind !== "roads")
+    .filter((peer) => peer.kind !== "roads")
     .map(({ x, y, length: peerLength, width: peerWidth }) => ({
       x,
       y,

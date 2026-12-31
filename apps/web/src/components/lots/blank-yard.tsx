@@ -9,11 +9,11 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn, formatCurrency, formatFeet, formatFeetInput } from "@/lib/utils";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { blankLease, filledLease, leaseKeys, leaseNotes, type AddedYard, type YardFormKind, type YardGround, type YardLease, type YardShot, type YardSpace, type YardSpaceStatus, type YardSpaceUse } from "./types";
-import type { DrawStamp } from "./yard-design-types";
+import type { DrawStamp, YardMark } from "./yard-design-types";
 import { markHits, markParts, snapSpaceTopLeft } from "./draw-snap";
 import { placementForStamp, type StampPlacement } from "./inventory-draw-actions";
 import { yardShiftedForOutline } from "./yard-outline-shift";
-import { acreBox, acreFeetForLay, acreSpans } from "./yard-plan-math";
+import { acreBox, acreFeetForLay, acreFeetForYard, acreSpans } from "./yard-plan-math";
 import { YardMarkGraphic } from "./yard-mark-svgs";
 import {
   fullNameFromAddress,
@@ -96,6 +96,19 @@ function depth(px: number, py: number) {
 
 function chain(points: Pt[]) {
   return points.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join(" ");
+}
+
+function pathFromPoints(points: string) {
+  const bits = points.trim().split(" ");
+  let d = "";
+  for (let i = 0; i + 1 < bits.length; i += 2) d += `${i ? "L" : "M"}${bits[i]} ${bits[i + 1]}`;
+  return `${d}Z`;
+}
+
+/** Roads stay on the yard and stop at lot edges, including lots already saved overlapping a road. */
+function roadClipPath(yard: AddedYard, lotTop: string) {
+  const holes = laidSpaces(yard).map(({ corners }) => pathFromPoints(chain(corners.map((p) => iso(p[0], p[1], FLOOR)))));
+  return `${pathFromPoints(lotTop)}${holes.join("")}`;
 }
 
 function footprint(yard: AddedYard): Pt[] {
@@ -339,6 +352,50 @@ export function stretchDriveRoad<T extends { id: string; category?: string; shap
   return { ...mark, x: span.min - DRIVE_EDGE_PAD, length: span.max - span.min + DRIVE_EDGE_PAD * 2 };
 }
 
+const GATE_ROAD_GAP = 8;
+
+/** Pave from a road to a gate that sits just off it, and carry that pad to the road end. */
+export function roadGateJoins(yard: AddedYard): YardMark[] {
+  const marks = yard.marks ?? [];
+  const joins: YardMark[] = [];
+  for (const road of marks) {
+    if (road.category !== "roads") continue;
+    const horizontal = road.length >= road.width;
+    const rx1 = road.x + road.length;
+    const ry1 = road.y + road.width;
+    for (const gate of marks) {
+      if (gate.category !== "gates") continue;
+      const part = markParts(gate)[0];
+      if (!part) continue;
+      const gx = gate.x + part.dx, gy = gate.y + part.dy, gx1 = gx + part.length, gy1 = gy + part.width;
+      if (gx >= rx1 + GATE_ROAD_GAP || gx1 <= road.x - GATE_ROAD_GAP || gy >= ry1 + GATE_ROAD_GAP || gy1 <= road.y - GATE_ROAD_GAP) continue;
+      if (gx >= road.x - 0.05 && gx1 <= rx1 + 0.05 && gy >= road.y - 0.05 && gy1 <= ry1 + 0.05) continue;
+      let x = horizontal ? gx : Math.min(gx, rx1);
+      let y = horizontal ? Math.min(gy, ry1) : gy;
+      let x1 = horizontal ? gx1 : Math.max(gx1, road.x);
+      let y1 = horizontal ? Math.max(gy1, road.y) : gy1;
+      if (horizontal && gx <= road.x + GATE_ROAD_GAP) x = Math.min(x, road.x);
+      if (horizontal && gx1 >= rx1 - GATE_ROAD_GAP) x1 = Math.max(x1, rx1);
+      if (!horizontal && gy <= road.y + GATE_ROAD_GAP) y = Math.min(y, road.y);
+      if (!horizontal && gy1 >= ry1 - GATE_ROAD_GAP) y1 = Math.max(y1, ry1);
+      if (horizontal && gy >= ry1 - 0.05) y = ry1 - 1;
+      if (horizontal && gy1 <= road.y + 0.05) y1 = road.y + 1;
+      if (!horizontal && gx >= rx1 - 0.05) x = rx1 - 1;
+      if (!horizontal && gx1 <= road.x + 0.05) x1 = road.x + 1;
+      joins.push({
+        id: `join-${gate.id}`,
+        category: "roads",
+        shape: horizontal ? "road_h" : "road_v",
+        x,
+        y,
+        length: x1 - x,
+        width: y1 - y,
+      });
+    }
+  }
+  return joins;
+}
+
 export function clampLabel(yard: AddedYard, length: number, width: number, x: number, y: number) {
   const box = lotBox(yard);
   const cx = Math.min(Math.max(0, x + length / 2), box.wide);
@@ -533,14 +590,15 @@ function alignSpace(yard: AddedYard, self: YardSpace, x: number, y: number) {
   const guides = (yard.marks ?? [])
     .filter((mark) => mark.category !== "labels")
     .flatMap((mark) => markParts(mark).map((part) => ({ x: mark.x + part.dx, y: mark.y + part.dy, length: part.length, width: part.width })));
-  const stuck = snapSpaceTopLeft(x + self.length / 2, y + self.width / 2, self.length, self.width, box, peerRects(yard, self.id), undefined, {
+  const stuck = snapSpaceTopLeft(x + self.length / 2, y + self.width / 2, self.length, self.width, box, [...peerRects(yard, self.id), ...guides], undefined, {
     outline: outlineFeetPoints(yard),
     guides,
     onLand: (px, py) => spaceOnLand(yard, self.length, self.width, px, py),
   });
   const open =
     spaceOnLand(yard, self.length, self.width, stuck.x, stuck.y) &&
-    spaceFitsOpen(yard, self, stuck.x, stuck.y, self.id, 0);
+    spaceFitsOpen(yard, self, stuck.x, stuck.y, self.id, 0) &&
+    !guides.some((guide) => markHits({ ...stuck, length: self.length, width: self.width }, guide));
   return open ? stuck : null;
 }
 
@@ -555,7 +613,7 @@ function markTouchesMark(
 }
 
 function markPeers(yard: AddedYard, ignoreId: string, self?: { category?: string }) {
-  const lots = self?.category === "roads" || self?.category === "gates" ? [] : peerRects(yard, ignoreId);
+  const lots = peerRects(yard, ignoreId);
   return [
     ...lots,
     ...(yard.marks ?? [])
@@ -628,7 +686,10 @@ function settleSpace(yard: AddedYard, id: string, x: number, y: number) {
   const stuck = alignSpace(yard, self, x, y);
   if (stuck) return stuck;
   const raw = clampSpace(yard, self.length, self.width, x, y);
-  if (spaceOnLand(yard, self.length, self.width, raw.x, raw.y) && spaceFitsOpen(yard, self, raw.x, raw.y, id, 0)) return raw;
+  const guides = (yard.marks ?? [])
+    .filter((mark) => mark.category !== "labels")
+    .flatMap((mark) => markParts(mark).map((part) => ({ x: mark.x + part.dx, y: mark.y + part.dy, length: part.length, width: part.width })));
+  if (spaceOnLand(yard, self.length, self.width, raw.x, raw.y) && spaceFitsOpen(yard, self, raw.x, raw.y, id, 0) && !guides.some((guide) => markHits({ ...raw, length: self.length, width: self.width }, guide))) return raw;
   return home;
 }
 
@@ -838,7 +899,7 @@ function drawYard(yard: AddedYard, names: boolean) {
     lotTop: chain(rim.map((p) => iso(p[0], p[1], FLOOR))),
     spaces: (() => {
       const laid = laidSpaces(yard);
-      const nodes = laid
+      const nodesSorted = laid
       .map(({ space, corners }) => {
         const cx = corners.reduce((s, p) => s + p[0], 0) / corners.length;
         const cy = corners.reduce((s, p) => s + p[1], 0) / corners.length;
@@ -850,12 +911,17 @@ function drawYard(yard: AddedYard, names: boolean) {
           const q = iso(p[0], p[1], ground);
           return [q[0] + 6, q[1] + 9] as Pt;
         });
+        const hit = { "data-space": space.id, role: "button" as const, "aria-label": space.label, className: "cursor-grab" };
         return {
           depth: depth(cx, cy),
-          node: (
-            <g key={space.id} data-space={space.id} role="button" aria-label={space.label} className="cursor-grab">
+          back: (
+            <g key={`wall-${space.id}`} {...hit}>
               <polygon points={chain(shadow)} fill="rgba(22,32,44,0.10)" />
               {walls(corners, ground, top, shade(tone.fill, 0.78))}
+            </g>
+          ),
+          front: (
+            <g key={space.id} {...hit}>
               <polygon
                 points={chain(corners.map((p) => iso(p[0], p[1], top)))}
                 fill={tone.fill}
@@ -899,8 +965,8 @@ function drawYard(yard: AddedYard, names: boolean) {
           ),
         };
       })
-      .sort((a, b) => a.depth - b.depth)
-      .map((item) => item.node);
+      .sort((a, b) => a.depth - b.depth);
+      const nodes = [...nodesSorted.flatMap((item) => [item.back]), ...nodesSorted.map((item) => item.front)];
       if (names) return nodes;
       const marks = areaMarks(laid.filter(({ space }) => smallSpace(space)));
       return marks ? [...nodes, marks] : nodes;
@@ -2143,6 +2209,12 @@ function addPlaceError(yard: AddedYard, length: number, width: number) {
   return text.blankYard.spaceOffLand;
 }
 
+function splitSiblingLabel(label: string) {
+  const m = label.match(/^(.*?)(\d+)$/);
+  if (m) return `${m[1]}${Number(m[2]) + 1}`;
+  return `${label} B`;
+}
+
 function namedLabels(raw: string, n: number, spaces: YardSpace[], use: YardSpaceUse) {
   const base = raw.trim();
   const match = base.match(/^(.*?)(\d+)$/);
@@ -2316,9 +2388,9 @@ export function AddSpaces({
     }
     const custom = hasLong && hasWide;
     const sized = custom
-      ? acreFeetForLay(1, acreLay, entered)
+      ? acreFeetForYard(yard.id, 1, acreLay, entered)
       : pickedAcre != null
-        ? acreFeetForLay(pickedAcre, acreLay, null)
+        ? acreFeetForYard(yard.id, pickedAcre, acreLay, null)
         : null;
     if (!sized) {
       setError(text.blankYard.spaceNeed);
@@ -2370,6 +2442,65 @@ export function AddSpaces({
           : item,
       ),
     );
+  }
+
+  function splitHalf() {
+    if (!space || saving) return;
+    const { x, y } = spaceFeetAt(yard, space);
+    const alongX = space.length >= space.width;
+    const halfLong = Math.round(alongX ? space.length / 2 : space.length);
+    const halfWide = Math.round(alongX ? space.width : space.width / 2);
+    if (halfLong < 8 || halfWide < 8) {
+      setError(text.blankYard.spaceSplitTooSmall);
+      return;
+    }
+    const secondAt = alongX ? { x: x + halfLong, y } : { x, y: y + halfWide };
+    const base = {
+      use: space.use,
+      status: "available" as const,
+      monthlyRate: space.monthlyRate ?? 0,
+      availableOn: "",
+      vacantSince: "",
+      customerId: "",
+      customerName: "",
+      color: space.color ?? SPACE_FILL[space.use],
+      hasWater: false,
+    };
+    const stamp = Date.now();
+    const aLabel = label.trim() || space.label;
+    const bLabel = splitSiblingLabel(aLabel);
+    const a: YardSpace = {
+      ...space,
+      ...base,
+      id: `sp-${stamp}-a`,
+      label: aLabel,
+      length: halfLong,
+      width: halfWide,
+      x,
+      y,
+    };
+    const b: YardSpace = {
+      ...space,
+      ...base,
+      id: `sp-${stamp}-b`,
+      label: bLabel,
+      length: halfLong,
+      width: halfWide,
+      x: secondAt.x,
+      y: secondAt.y,
+    };
+    if (lotPlaceError(yard, space, halfLong, halfWide, x, y)) {
+      setError(text.blankYard.spaceSplitBlocked);
+      return;
+    }
+    if (lotPlaceError(yard, b, halfLong, halfWide, secondAt.x, secondAt.y)) {
+      setError(text.blankYard.spaceSplitBlocked);
+      return;
+    }
+    const archived = (yard.spaces ?? []).map((item) =>
+      item.id === space.id ? { ...item, archived: true, customerId: "", customerName: "" } : item,
+    );
+    void commit([...archived, a, b]);
   }
 
   async function commit(spaces: YardSpace[]) {
@@ -2544,9 +2675,20 @@ export function AddSpaces({
           {saving ? text.blankYard.spaceSaving : space ? text.blankYard.spaceSave : text.blankYard.spaceAdd}
         </Button>
         {space ? (
-          <button type="button" className="mt-3 w-full text-center text-sm font-medium text-[var(--muted)] hover:text-[var(--ink)]" onClick={onClear}>
-            {text.blankYard.spaceAnother}
-          </button>
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-3 w-full"
+              disabled={saving}
+              onClick={splitHalf}
+            >
+              {text.blankYard.spaceSplitHalf}
+            </Button>
+            <button type="button" className="mt-3 w-full text-center text-sm font-medium text-[var(--muted)] hover:text-[var(--ink)]" onClick={onClear}>
+              {text.blankYard.spaceAnother}
+            </button>
+          </>
         ) : null}
       </div>
     </div>
@@ -2715,16 +2857,18 @@ export function YardSolid({
   const roadLayer = useMemo(() => {
     const roads = (yardOnMap.marks ?? [])
       .filter((mark) => mark?.id && mark.category === "roads")
-      .map((mark) => ({ mark, bleed: roadBleed(yardOnMap, mark) }));
-    if (!roads.length) return null;
+      .map((mark) => ({ mark, bleed: roadBleed(yardOnMap, mark), interactive: dragPieces }));
+    const joins = roadGateJoins(yardOnMap).map((mark) => ({ mark, bleed: roadBleed(yardOnMap, mark), interactive: false }));
+    const paved = [...roads, ...joins];
+    if (!paved.length) return null;
     const shared = { boxLeft: markBox.left, boxTop: markBox.top, upft: UPFT };
     return (
       <g clipPath={`url(#yard-road-clip-${yardOnMap.id})`} shapeRendering="geometricPrecision">
-        {roads.map(({ mark, bleed }) => (
+        {paved.map(({ mark, bleed }) => (
           <YardMarkGraphic key={`edge-${mark.id}`} mark={mark} bleed={bleed} layer="edge" {...shared} />
         ))}
-        {roads.map(({ mark, bleed }) => (
-          <YardMarkGraphic key={mark.id} mark={mark} bleed={bleed} layer="fill" interactive={dragPieces} {...shared} />
+        {paved.map(({ mark, bleed, interactive }) => (
+          <YardMarkGraphic key={mark.id} mark={mark} bleed={bleed} layer="fill" interactive={interactive} {...shared} />
         ))}
       </g>
     );
@@ -2753,7 +2897,7 @@ export function YardSolid({
     const placed = space ?? mark;
     const node = svg.querySelector(`[data-space="${paint.id}"], [data-mark="${paint.id}"]`);
     if (!placed || !node) return;
-    const nodes = [node, svg.querySelector(`[data-road-edge="${paint.id}"]`)];
+    const nodes = [...svg.querySelectorAll(`[data-space="${paint.id}"], [data-mark="${paint.id}"]`), svg.querySelector(`[data-road-edge="${paint.id}"]`)];
     const originX = space ? (space.x ?? NaN) : (mark?.x ?? NaN);
     const originY = space ? (space.y ?? NaN) : (mark?.y ?? NaN);
     if (Math.abs(originX - paint.x) < 0.05 && Math.abs(originY - paint.y) < 0.05) {
@@ -2895,9 +3039,13 @@ export function YardSolid({
     if (!held?.moved) return;
     const self = yard.spaces?.find((space) => space.id === held.id);
     const mark = held.kind === "mark" ? yard.marks?.find((item) => item.id === held.id) : undefined;
+    const guides = (yard.marks ?? [])
+      .filter((item) => item.category !== "labels")
+      .flatMap((item) => markParts(item).map((part) => ({ x: item.x + part.dx, y: item.y + part.dy, length: part.length, width: part.width })));
     const ok = self
       ? Boolean(spaceFitsOpen(yard, self, held.at.x, held.at.y, held.id, 0)) &&
-        spaceOnLand(yard, self.length, self.width, held.at.x, held.at.y)
+        spaceOnLand(yard, self.length, self.width, held.at.x, held.at.y) &&
+        !guides.some((guide) => markHits({ x: held.at.x, y: held.at.y, length: self.length, width: self.width }, guide))
       : mark
         ? Boolean(alignMark(yard, mark, held.at.x, held.at.y))
         : true;
@@ -2905,10 +3053,12 @@ export function YardSolid({
     const dx = to[0] - held.fromX;
     const dy = to[1] - held.fromY;
     dragPaint.current = { id: held.id, x: held.at.x, y: held.at.y, dx, dy };
-    held.node?.setAttribute("transform", `translate(${dx} ${dy})`);
+    const heldNodes = [...(svgRef.current?.querySelectorAll(`[data-space="${held.id}"], [data-mark="${held.id}"]`) ?? [])];
+    heldNodes.forEach((node) => node.setAttribute("transform", `translate(${dx} ${dy})`));
     svgRef.current?.querySelector(`[data-road-edge="${held.id}"]`)?.setAttribute("transform", `translate(${dx} ${dy})`);
-    const polys = held.node?.querySelectorAll("polygon");
-    const top = polys && polys.length > 1 ? polys[polys.length - 1] : null;
+    const front = heldNodes[heldNodes.length - 1] ?? held.node;
+    const polys = front?.querySelectorAll("polygon");
+    const top = polys && polys.length ? polys[polys.length - 1] : null;
     if (top) {
       if (ok && mark?.category === "roads") {
         top.setAttribute("stroke", top.getAttribute("fill") ?? "none");
@@ -3019,7 +3169,7 @@ export function YardSolid({
     trashBar.current?.classList.add("bg-rose-950/80");
     if (held && dragPieces && held.moved) {
       if (held.trash) {
-        (held.node as SVGElement | null)?.setAttribute("display", "none");
+        svgRef.current?.querySelectorAll(`[data-space="${held.id}"], [data-mark="${held.id}"]`).forEach((node) => node.setAttribute("display", "none"));
         svgRef.current?.querySelector(`[data-road-edge="${held.id}"]`)?.setAttribute("display", "none");
         dragPaint.current = null;
         if (held.kind === "mark") onMarkRemove?.(held.id);
@@ -3040,7 +3190,7 @@ export function YardSolid({
           commitHold(held.id, at, dx, dy);
         }
       } else {
-        held.node?.removeAttribute("transform");
+        svgRef.current?.querySelectorAll(`[data-space="${held.id}"], [data-mark="${held.id}"]`).forEach((node) => node.removeAttribute("transform"));
         svgRef.current?.querySelector(`[data-road-edge="${held.id}"]`)?.removeAttribute("transform");
         dragPaint.current = null;
       }
@@ -3352,7 +3502,7 @@ export function YardSolid({
           <g transform={`translate(${v.x} ${v.y}) scale(${v.k})`}>
             <defs>
               <clipPath id={`yard-road-clip-${yard.id}`}>
-                <polygon points={scene.lotTop} />
+                <path d={roadClipPath(yard, scene.lotTop)} clipRule="evenodd" />
               </clipPath>
             </defs>
             {scene.padWalls}

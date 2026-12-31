@@ -57,68 +57,116 @@ function nextBox(drag: OutlineDrag, dFx: number, dFy: number) {
   return { nMinX, nMaxX, nMinY, nMaxY };
 }
 
-function nearSideEdge(
-  point: number[],
-  side: BoxSide,
-  box: { minX: number; maxX: number; minY: number; maxY: number },
-) {
-  const span = side === "e" || side === "w" ? box.maxX - box.minX : box.maxY - box.minY;
-  const margin = Math.max(120, span * 0.22);
-  if (side === "e") return point[0]! >= box.maxX - margin;
-  if (side === "w") return point[0]! <= box.minX + margin;
-  if (side === "s") return point[1]! >= box.maxY - margin;
-  return point[1]! <= box.minY + margin;
+type SideBox = { minX: number; maxX: number; minY: number; maxY: number };
+
+const SIDE_EPS = 1;
+
+function distToSide(point: number[], side: BoxSide, box: SideBox) {
+  if (side === "e") return box.maxX - point[0]!;
+  if (side === "w") return point[0]! - box.minX;
+  if (side === "s") return box.maxY - point[1]!;
+  return point[1]! - box.minY;
 }
 
-/** A one-edge side would spike; pull in neighbors that still sit on that edge. */
-function expandShortChain(
-  base: number[][],
-  box: { minX: number; maxX: number; minY: number; maxY: number },
-  side: BoxSide,
-  ids: Set<number>,
-) {
-  if (ids.size === 0 || ids.size > 3) return;
+function sitsOnSide(point: number[], side: BoxSide, box: SideBox) {
+  return distToSide(point, side, box) <= SIDE_EPS;
+}
+
+function cornerIndex(base: number[][], x: number, y: number) {
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < base.length; i++) {
+    const d = Math.hypot(base[i]![0]! - x, base[i]![1]! - y);
+    if (d < bestD) {
+      best = i;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+function walkChain(n: number, from: number, to: number, dir: 1 | -1) {
+  const ids = [from];
+  let i = from;
+  while (i !== to && ids.length <= n) {
+    i = (i + dir + n) % n;
+    ids.push(i);
+  }
+  return ids;
+}
+
+function chainScore(base: number[][], ids: number[], side: BoxSide, box: SideBox) {
+  return ids.reduce((sum, i) => sum + distToSide(base[i]!, side, box), 0) / ids.length;
+}
+
+function sideEnds(side: BoxSide, box: SideBox): [number, number, number, number] {
+  if (side === "n") return [box.minX, box.minY, box.maxX, box.minY];
+  if (side === "s") return [box.minX, box.maxY, box.maxX, box.maxY];
+  if (side === "w") return [box.minX, box.minY, box.minX, box.maxY];
+  return [box.maxX, box.minY, box.maxX, box.maxY];
+}
+
+/** Whole boundary chain for one side, including a jog that still sits on that edge. */
+function sideChain(base: number[][], side: BoxSide, box: SideBox) {
+  const [ax, ay, bx, by] = sideEnds(side, box);
+  const from = cornerIndex(base, ax, ay);
+  const to = cornerIndex(base, bx, by);
+  const fwd = walkChain(base.length, from, to, 1);
+  const back = walkChain(base.length, from, to, -1);
+  const ids = new Set(chainScore(base, fwd, side, box) <= chainScore(base, back, side, box) ? fwd : back);
   const n = base.length;
   let grew = true;
   while (grew) {
     grew = false;
     for (const i of [...ids]) {
       for (const next of [(i + 1) % n, (i - 1 + n) % n]) {
-        if (ids.has(next) || !nearSideEdge(base[next]!, side, box)) continue;
+        if (ids.has(next) || !sitsOnSide(base[next]!, side, box)) continue;
         ids.add(next);
         grew = true;
       }
     }
   }
+  return ids;
+}
+
+const FOLD_EPS = 0.5;
+
+function foldsBack(a: number[], b: number[], c: number[]) {
+  const sameX = Math.abs(a[0]! - b[0]!) <= FOLD_EPS && Math.abs(b[0]! - c[0]!) <= FOLD_EPS;
+  const sameY = Math.abs(a[1]! - b[1]!) <= FOLD_EPS && Math.abs(b[1]! - c[1]!) <= FOLD_EPS;
+  if (sameX) return (b[1]! - a[1]!) * (c[1]! - b[1]!) < 0 && Math.abs(b[1]! - a[1]!) > Math.abs(c[1]! - a[1]!);
+  if (sameY) return (b[0]! - a[0]!) * (c[0]! - b[0]!) < 0 && Math.abs(b[0]! - a[0]!) > Math.abs(c[0]! - a[0]!);
+  return false;
+}
+
+/** Drop a point that runs past the side and comes back, so the wall stays one edge. */
+function dropFoldBacks(outline: number[][]) {
+  const out = outline.map((point) => [point[0]!, point[1]!]);
+  let changed = true;
+  while (changed && out.length > 3) {
+    changed = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i - 1 + out.length) % out.length]!;
+      const c = out[(i + 1) % out.length]!;
+      if (!foldsBack(a, out[i]!, c)) continue;
+      out.splice(i, 1);
+      changed = true;
+      break;
+    }
+  }
+  return out;
 }
 
 /** Move only the dragged side or corner. The opposite edges stay put. */
 function moveDraggedSides(drag: OutlineDrag, dFx: number, dFy: number) {
-  const sides = dragSides(drag);
   const moveX = new Set<number>();
   const moveY = new Set<number>();
-  const base = drag.base;
-  for (let i = 0; i < base.length; i++) {
-    const j = (i + 1) % base.length;
-    const side = nearestSide(
-      (base[i]![0]! + base[j]![0]!) / 2,
-      (base[i]![1]! + base[j]![1]!) / 2,
-      drag.minX,
-      drag.maxX,
-      drag.minY,
-      drag.maxY,
-    );
-    if (!sides.includes(side)) continue;
-    if (side === "e" || side === "w") {
-      moveX.add(i);
-      moveX.add(j);
-    } else {
-      moveY.add(i);
-      moveY.add(j);
-    }
+  for (const side of dragSides(drag)) {
+    const ids = sideChain(drag.base, side, drag);
+    const bucket = side === "e" || side === "w" ? moveX : moveY;
+    for (const i of ids) bucket.add(i);
   }
-  for (const side of sides) expandShortChain(base, drag, side, side === "e" || side === "w" ? moveX : moveY);
-  return base.map((point, i) => [
+  return drag.base.map((point, i) => [
     point[0]! + (moveX.has(i) ? dFx : 0),
     point[1]! + (moveY.has(i) ? dFy : 0),
   ]);
@@ -144,8 +192,8 @@ function outlineCrosses(outline: number[][]) {
 export function outlineDuringDrag(drag: OutlineDrag, feetX: number, feetY: number): number[][] {
   const dFx = feetX - drag.grabFeetX;
   const dFy = feetY - drag.grabFeetY;
-  if (!nextBox(drag, dFx, dFy)) return drag.base;
-  const moved = moveDraggedSides(drag, dFx, dFy);
+  if (!nextBox(drag, dFx, dFy)) return dropFoldBacks(drag.base);
+  const moved = dropFoldBacks(moveDraggedSides(drag, dFx, dFy));
   if (outlineCrosses(moved) && !outlineCrosses(drag.base)) return drag.base;
   return moved;
 }

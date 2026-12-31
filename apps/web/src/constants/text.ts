@@ -621,7 +621,7 @@ export const text = {
     acreCustomSize: "Custom length and width (ft)",
     acrePlaceCustom: "Place this size on map",
     acrePlaceCustomHint:
-      "Type length and width, tap the button above, then click or drag on the yard. Green preview means it fits.",
+      "Type length and width, then tap Place this size on map before the preview follows your cursor. Tap Place again to take it off the cursor. Picking 0.25 ac (or any catalog size) clears custom feet and uses that preset.",
     parcelSqftHint:
       "Shape from Google. Acres from the lease when you have it. We always add margin (map uplift and/or lease-to-map gap) so the footprint is never smaller than the raw map or lease.",
     labelWords: "Words",
@@ -682,6 +682,11 @@ export const text = {
     spaceNoRoom:
       "There is no open space for this lot. Enter a smaller size, or place it on Redraw layout.",
     spaceSaveFail: "Could not save this lot. Try again.",
+    spaceSplitHalf: "Split into two lots",
+    spaceSplitTooSmall: "This parcel is too small to split in half.",
+    spaceSplitBlocked: "No room for two lots here. Free space or resize first.",
+    elwoodQuarterHint:
+      "0.25 ac stamps use 104×105 ft on Elwood 925 (eight parcels in a row). Use horizontal layout on the strip.",
     lotSaveFail: "Could not save. Try again.",
     spacesWord: "spaces",
     measuring: "Measuring…",

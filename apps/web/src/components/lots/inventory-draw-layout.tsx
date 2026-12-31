@@ -36,9 +36,10 @@ export const InventoryDrawLayout = forwardRef<InventoryDrawLayoutHandle, LayoutP
   const saveAt = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (saveAt.current) return;
     latest.current = yard;
     setDraft(yard);
-  }, [yard.id]);
+  }, [yard]);
 
   useEffect(
     () => () => {
@@ -152,6 +153,7 @@ export const InventoryDrawLayout = forwardRef<InventoryDrawLayoutHandle, LayoutP
         />
       </div>
       <InventoryDrawPalette
+        yardId={yard.id}
         category={category}
         onCategory={(next) => {
           setCategory(next);

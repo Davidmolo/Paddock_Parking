@@ -5,6 +5,7 @@ import { text } from "@/constants/text";
 import { cn, formatFeetInput } from "@/lib/utils";
 import type { AcreLay, AcreShape, DrawStamp, YardMarkCategory, YardMarkShape } from "./yard-design-types";
 import { drawCategoryLabel, drawShapeLabel } from "./inventory-draw-labels";
+import { ELWOOD_YARD_ID } from "./yard-plan-math";
 
 const BLANK_DRAG =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -20,6 +21,7 @@ const SHAPES: Record<YardMarkCategory, YardMarkShape[]> = {
 };
 
 type PaletteProps = {
+  yardId?: string;
   category: YardMarkCategory;
   onCategory: (cat: YardMarkCategory) => void;
   stamp: DrawStamp | null;
@@ -29,7 +31,7 @@ type PaletteProps = {
   onLabelTarget: (id: string | null) => void;
 };
 
-export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, labelText, onLabelText, onLabelTarget }: PaletteProps) {
+export function InventoryDrawPalette({ yardId, category, onCategory, stamp, onStamp, labelText, onLabelText, onLabelTarget }: PaletteProps) {
   const shapes = SHAPES[category] ?? SHAPES.roads;
   const [acreLay, setAcreLay] = useState<AcreLay>("h");
   const [customLong, setCustomLong] = useState("");
@@ -38,25 +40,39 @@ export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, lab
   useEffect(() => {
     if (stamp?.category !== "acres") return;
     setAcreLay(stamp.acreLay === "v" ? "v" : "h");
-    if (stamp.shape !== "custom") return;
+    if (stamp.shape !== "custom") {
+      setCustomLong("");
+      setCustomWide("");
+      return;
+    }
     setCustomLong(stamp.acreLength != null && stamp.acreLength > 0 ? formatFeetInput(stamp.acreLength) : "");
     setCustomWide(stamp.acreWidth != null && stamp.acreWidth > 0 ? formatFeetInput(stamp.acreWidth) : "");
   }, [stamp?.category, stamp?.shape, stamp?.acreLay, stamp?.acreLength, stamp?.acreWidth]);
 
-  function mergeAcre(shape: AcreShape): DrawStamp {
-    const long = Number(customLong);
-    const wide = Number(customWide);
-    return {
-      category: "acres",
-      shape,
-      acreLay,
-      ...(long > 0 && wide > 0 ? { acreLength: long, acreWidth: wide } : {}),
-    };
+  function catalogAcre(shape: AcreShape): DrawStamp {
+    return { category: "acres", shape, acreLay };
+  }
+
+  function selectCatalogAcre(shape: AcreShape, turnOff: boolean) {
+    onLabelTarget(null);
+    setCustomLong("");
+    setCustomWide("");
+    onStamp(turnOff ? null : catalogAcre(shape));
   }
 
   function pickLay(lay: AcreLay) {
     setAcreLay(lay);
-    if (stamp?.category === "acres") onStamp({ ...stamp, acreLay: lay });
+    if (stamp?.category !== "acres") return;
+    if (stamp.shape === "custom") {
+      const ok = customReady();
+      onStamp(
+        ok
+          ? { category: "acres", shape: "custom", acreLay: lay, acreLength: ok.l, acreWidth: ok.w }
+          : { category: "acres", shape: "custom", acreLay: lay },
+      );
+      return;
+    }
+    onStamp(catalogAcre(stamp.shape as AcreShape));
   }
 
   function customReady(long = customLong, wide = customWide) {
@@ -80,15 +96,14 @@ export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, lab
   function pushCustom(long: string, wide: string) {
     setCustomLong(long);
     setCustomWide(wide);
-    const picked = customStamp(long, wide);
-    if (picked) {
-      onStamp(picked);
-      return;
-    }
-    if (stamp?.category === "acres" && stamp.shape === "custom") onStamp(null);
+    if (stamp?.category === "acres") onStamp(null);
   }
 
   function placeCustom() {
+    if (stamp?.category === "acres" && stamp.shape === "custom") {
+      onStamp(null);
+      return;
+    }
     const picked = customStamp();
     if (picked) onStamp(picked);
   }
@@ -113,6 +128,9 @@ export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, lab
           {text.blankYard.drawHint ??
             "Drag a shape onto the yard, or select one and drag on the map."}
         </p>
+        {yardId === ELWOOD_YARD_ID ? (
+          <p className="mt-2 text-xs leading-5 text-[var(--accent-ink)]">{text.blankYard.elwoodQuarterHint}</p>
+        ) : null}
       </div>
       <div className="flex flex-wrap gap-1 border-b border-[var(--border)] p-2">
         {CATEGORIES.map((item) => (
@@ -228,7 +246,7 @@ export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, lab
           {shapes.map((shape) => {
             const picked =
               category === "acres"
-                ? mergeAcre(shape as AcreShape)
+                ? catalogAcre(shape as AcreShape)
                 : { category, shape, text: category === "labels" ? labelText : undefined };
             const active = stamp?.category === category && stamp.shape === shape;
             return (
@@ -243,11 +261,15 @@ export function InventoryDrawPalette({ category, onCategory, stamp, onStamp, lab
                     ghost.src = BLANK_DRAG;
                     e.dataTransfer.setDragImage(ghost, 0, 0);
                     onLabelTarget(null);
-                    onStamp(picked);
+                    if (category === "acres") selectCatalogAcre(shape as AcreShape, false);
+                    else onStamp(picked);
                   }}
                   onClick={() => {
-                    onLabelTarget(null);
-                    onStamp(active ? null : picked);
+                    if (category === "acres") selectCatalogAcre(shape as AcreShape, active);
+                    else {
+                      onLabelTarget(null);
+                      onStamp(active ? null : picked);
+                    }
                   }}
                   className={cn(
                     "flex h-16 w-full flex-col items-center justify-center rounded-xl border px-2 text-center text-xs font-semibold",
